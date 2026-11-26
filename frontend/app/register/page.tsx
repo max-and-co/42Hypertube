@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "../components/Link";
 import "./register.css";
 import { useLanguage } from "../i18n/LanguageContext";
 import type { Lang } from "../i18n/translations";
@@ -75,7 +75,8 @@ export default function Register() {
 
   return (
     <div className="page-shell">
-      <SiteHeader />
+      {/* Signed-in visitors are sent to the library, whose header has the logout. */}
+      <SiteHeader signedIn={false} />
       <main className="register-page">
         <div className="register-card f1">
           <div className="register-header">
@@ -87,45 +88,45 @@ export default function Register() {
 
           <p className="section-label f3">{t("register.section")}</p>
 
-          {error && <p className="error-msg" role="alert">⚠ {localize(error, t)}</p>}
+          {error && <p className="error-msg" role="alert" data-testid="register-error">⚠ {localize(error, t)}</p>}
 
           <form onSubmit={handleRegister} className="register-form" noValidate>
             <div className="field-row f3">
               <div className="field">
                 <label className="field-label" htmlFor="reg-first">{t("register.first-name")}</label>
-                <input id="reg-first" type="text" className="field-input" placeholder={t("register.first-placeholder")}
+                <input id="reg-first" data-testid="register-first-name" type="text" className="field-input" placeholder={t("register.first-placeholder")}
                   value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={50} autoComplete="given-name" required />
               </div>
               <div className="field">
                 <label className="field-label" htmlFor="reg-last">{t("register.last-name")}</label>
-                <input id="reg-last" type="text" className="field-input" placeholder={t("register.last-placeholder")}
+                <input id="reg-last" data-testid="register-last-name" type="text" className="field-input" placeholder={t("register.last-placeholder")}
                   value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={50} autoComplete="family-name" required />
               </div>
             </div>
 
             <div className="field f4">
               <label className="field-label" htmlFor="reg-username">{t("register.username")}</label>
-              <input id="reg-username" type="text" className="field-input" placeholder={t("register.username-placeholder")}
+              <input id="reg-username" data-testid="register-username" type="text" className="field-input" placeholder={t("register.username-placeholder")}
                 value={username} onChange={(e) => setUsername(e.target.value)} maxLength={30} autoComplete="username" required />
               <p className="field-hint">{t("register.username-hint")}</p>
             </div>
 
             <div className="field f4">
               <label className="field-label" htmlFor="reg-email">{t("register.email")}</label>
-              <input id="reg-email" type="email" className="field-input" placeholder={t("register.email-placeholder")}
+              <input id="reg-email" data-testid="register-email" type="email" className="field-input" placeholder={t("register.email-placeholder")}
                 value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} autoComplete="email" required />
             </div>
 
             <div className="field f5">
               <label className="field-label" htmlFor="reg-password">{t("register.password")}</label>
-              <input id="reg-password" type="password" className="field-input" placeholder="· · · · · · · ·"
+              <input id="reg-password" data-testid="register-password" type="password" className="field-input" placeholder="· · · · · · · ·"
                 value={password} onChange={(e) => setPassword(e.target.value)} maxLength={128} autoComplete="new-password" required />
               <p className="field-hint">{t("register.password-hint")}</p>
             </div>
 
             <div className="field f5">
               <label className="field-label" htmlFor="reg-confirm">{t("register.confirm")}</label>
-              <input id="reg-confirm" type="password" className="field-input" placeholder="· · · · · · · ·"
+              <input id="reg-confirm" data-testid="register-confirm" type="password" className="field-input" placeholder="· · · · · · · ·"
                 value={confirm} onChange={(e) => setConfirm(e.target.value)} maxLength={128} autoComplete="new-password" required />
             </div>
 
@@ -134,6 +135,7 @@ export default function Register() {
               <Dropdown
                 className="dropdown-field"
                 labelledBy="reg-lang-label"
+                testId="register-language"
                 value={language}
                 onChange={(value) => {
                   setLanguage(value);
@@ -144,7 +146,7 @@ export default function Register() {
             </div>
 
             <div className="f6">
-              <button type="submit" className="submit-btn" disabled={submitting}>
+              <button type="submit" className="submit-btn" disabled={submitting} data-testid="register-submit">
                 {t("register.submit")}
               </button>
             </div>

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "../components/Link";
 import "./settings.css";
 import { useLanguage } from "../i18n/LanguageContext";
 import type { Lang } from "../i18n/translations";
@@ -160,6 +160,8 @@ export default function Settings() {
       try {
         const res = await fetch(`/api/users/search?q=${encodeURIComponent(q.trim())}`);
         if (res.ok) setSearchResults(await res.json());
+      } catch {
+        // Network gone or the page is being left: keep the previous results.
       } finally {
         setSearching(false);
       }
@@ -173,6 +175,8 @@ export default function Settings() {
       const res = await fetch(`/api/users/profile/${id}`);
       const data = res.ok ? await res.json() : null;
       if (data && data.ok !== false) setSelectedProfile(data);
+    } catch {
+      // Network gone or the page is being left.
     } finally {
       setLoadingProfile(false);
     }
@@ -210,7 +214,7 @@ export default function Settings() {
           <div className="avatar-wrap">
             {user.profile_picture ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={avatarUrl(user.profile_picture)} alt="Portrait" className="avatar-img" />
+              <img src={avatarUrl(user.profile_picture)} alt="Portrait" className="avatar-img" data-testid="avatar-image" />
             ) : (
               <div className="avatar-placeholder">
                 <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1">
@@ -223,8 +227,8 @@ export default function Settings() {
           <button className="avatar-upload-btn" onClick={() => fileInputRef.current?.click()} type="button">
             {t("settings.change-portrait")}
           </button>
-          <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" style={{ display: "none" }} onChange={handleAvatarChange} />
-          {avatarError && <p className="error-msg" style={{ marginTop: "12px", marginBottom: 0 }}>⚠ {localize(avatarError, t)}</p>}
+          <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" style={{ display: "none" }} onChange={handleAvatarChange} data-testid="avatar-input" aria-label={t("settings.change-portrait")} />
+          {avatarError && <p className="error-msg" role="alert" data-testid="avatar-error" style={{ marginTop: "12px", marginBottom: 0 }}>⚠ {localize(avatarError, t)}</p>}
         </div>
 
         <hr className="section-divider" />
@@ -232,40 +236,41 @@ export default function Settings() {
         {/* Profile form */}
         <p className="section-label f4">{t("settings.personal")}</p>
 
-        {profileError && <p className="error-msg">⚠ {localize(profileError, t)}</p>}
-        {profileSuccess && <p className="success-msg">✓ {profileSuccess}</p>}
+        {profileError && <p className="error-msg" role="alert" data-testid="settings-error">⚠ {localize(profileError, t)}</p>}
+        {profileSuccess && <p className="success-msg" role="status" data-testid="settings-success">✓ {profileSuccess}</p>}
 
         <form onSubmit={handleProfileSave} className="settings-form f4" noValidate>
           <div className="field-row">
             <div className="field">
-              <label className="field-label">{t("settings.first-name")}</label>
-              <input type="text" className="field-input" placeholder={t("settings.first-placeholder")} value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={50} required />
+              <label className="field-label" htmlFor="settings-first">{t("settings.first-name")}</label>
+              <input id="settings-first" data-testid="settings-first-name" type="text" className="field-input" placeholder={t("settings.first-placeholder")} value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={50} required />
             </div>
             <div className="field">
-              <label className="field-label">{t("settings.last-name")}</label>
-              <input type="text" className="field-input" placeholder={t("settings.last-placeholder")} value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={50} required />
+              <label className="field-label" htmlFor="settings-last">{t("settings.last-name")}</label>
+              <input id="settings-last" data-testid="settings-last-name" type="text" className="field-input" placeholder={t("settings.last-placeholder")} value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={50} required />
             </div>
           </div>
           <div className="field">
-            <label className="field-label">{t("settings.username")}</label>
-            <input type="text" className="field-input" placeholder={t("settings.username-placeholder")} value={username} onChange={(e) => setUsername(e.target.value)} maxLength={30} required />
+            <label className="field-label" htmlFor="settings-username">{t("settings.username")}</label>
+            <input id="settings-username" data-testid="settings-username" type="text" className="field-input" placeholder={t("settings.username-placeholder")} value={username} onChange={(e) => setUsername(e.target.value)} maxLength={30} required />
           </div>
           <div className="field">
-            <label className="field-label">{t("settings.email")}</label>
-            <input type="email" className="field-input" placeholder={t("settings.email-placeholder")} value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} required />
+            <label className="field-label" htmlFor="settings-email">{t("settings.email")}</label>
+            <input id="settings-email" data-testid="settings-email" type="email" className="field-input" placeholder={t("settings.email-placeholder")} value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} required />
           </div>
           <div className="field">
             <label className="field-label" id="settings-lang-label">{t("settings.lang")}</label>
             <Dropdown
               className="dropdown-field"
               labelledBy="settings-lang-label"
+              testId="settings-language"
               value={language}
               onChange={setLanguage}
               options={LANGUAGES.map((l) => ({ value: l.code, label: l.label }))}
             />
           </div>
           <div className="f5">
-            <button type="submit" className="submit-btn" disabled={saving}>
+            <button type="submit" className="submit-btn" disabled={saving} data-testid="settings-save">
               {saving ? t("settings.saving") : t("settings.save")}
             </button>
           </div>
@@ -290,6 +295,8 @@ export default function Settings() {
               onChange={handleSearchChange}
               maxLength={30}
               autoComplete="off"
+              aria-label={t("settings.search-placeholder")}
+              data-testid="member-search"
             />
             {(searching || loadingProfile) && <span className="search-spinner" />}
           </div>
@@ -312,7 +319,7 @@ export default function Settings() {
                 )}
               </div>
               <p className="profile-fullname">{selectedProfile.first_name} {selectedProfile.last_name}</p>
-              <p className="profile-username">@{selectedProfile.username}</p>
+              <p className="profile-username" data-testid="profile-username">@{selectedProfile.username}</p>
               <div className="profile-meta">
                 <span className="profile-meta-label">{t("settings.language-label")}</span>
                 <span className="profile-meta-value">{LANG_LABELS[selectedProfile.preferred_language] ?? selectedProfile.preferred_language}</span>
@@ -325,7 +332,8 @@ export default function Settings() {
           {!selectedProfile && searchResults.length > 0 && (
             <ul className="search-results">
               {searchResults.map((r) => (
-                <li key={r.id} className="search-result-item" onClick={() => handleSelectUser(r.id)}>
+                <li key={r.id} className="search-result-item" data-testid="member-result">
+                  <button type="button" className="search-result-button" onClick={() => handleSelectUser(r.id)}>
                   <div className="result-avatar">
                     {r.profile_picture ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -341,6 +349,7 @@ export default function Settings() {
                   <svg className="result-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
                     <path d="m9 18 6-6-6-6" />
                   </svg>
+                  </button>
                 </li>
               ))}
             </ul>

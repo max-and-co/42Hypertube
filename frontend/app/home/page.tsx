@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import "./home.css";
 import { useLanguage } from "../i18n/LanguageContext";
 import type { Lang } from "../i18n/translations";
-import { getSessionUser, logout, sendForm, avatarUrl } from "../lib/api";
+import { getSessionUser, signOut, sendForm, avatarUrl } from "../lib/api";
 import SiteFooter from "../components/SiteFooter";
 import Dropdown from "../components/Dropdown";
 
@@ -248,10 +248,7 @@ export default function Home() {
     return [...rated.sort((a, b) => dir * ((a.imdb_rating ?? 0) - (b.imdb_rating ?? 0))), ...unrated];
   }, [movies, effectiveSort.sortBy, effectiveSort.sortDir]);
 
-  const handleLogout = async () => {
-    await logout();
-    router.replace("/login");
-  };
+  const handleLogout = () => signOut();
 
   const apply = (next: Filters) => {
     const invalid = filterError(next, t);
@@ -329,8 +326,9 @@ export default function Home() {
             maxLength={100}
             placeholder={t("home.search-placeholder")}
             aria-label={t("home.search-placeholder")}
+            data-testid="search-input"
           />
-          <button className="search-btn" aria-label="Search" type="submit">
+          <button className="search-btn" aria-label="Search" type="submit" data-testid="search-submit">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
               <circle cx="11" cy="11" r="8" />
               <path d="m21 21-4.35-4.35" />
@@ -339,12 +337,13 @@ export default function Home() {
         </form>
 
         <div className="header-right">
-          <button className="header-logout-btn" onClick={handleLogout}>{t("logout")}</button>
+          <button className="header-logout-btn" onClick={handleLogout} data-testid="logout-button">{t("logout")}</button>
           <div className="header-user" ref={dropdownRef}>
             <button
               className={`user-btn${profilePicture ? " user-btn-avatar" : ""}`}
               onClick={() => setDropdownOpen((v) => !v)}
               aria-label="User menu"
+              data-testid="user-menu"
               aria-haspopup="menu"
               aria-expanded={dropdownOpen}
             >
@@ -371,6 +370,7 @@ export default function Home() {
                     className="lang-dropdown"
                     align="right"
                     labelledBy="header-lang-label"
+                    testId="language-select"
                     value={lang}
                     onChange={(value) => handleLanguageChange(value as Lang)}
                     options={[
@@ -428,6 +428,7 @@ export default function Home() {
                 <span id="filter-sort">{t("home.sort")}</span>
                 <Dropdown
                   labelledBy="filter-sort"
+                  testId="sort-by"
                   value={draft.sortBy}
                   onChange={(value) => setChoice("sortBy", value)}
                   options={[
@@ -442,6 +443,7 @@ export default function Home() {
                 <span id="filter-dir">{t("home.direction")}</span>
                 <Dropdown
                   labelledBy="filter-dir"
+                  testId="sort-dir"
                   value={draft.sortDir}
                   onChange={(value) => setChoice("sortDir", value)}
                   options={[
@@ -454,6 +456,7 @@ export default function Home() {
                 <span id="filter-source">{t("home.source")}</span>
                 <Dropdown
                   labelledBy="filter-source"
+                  testId="source-filter"
                   value={draft.source}
                   onChange={(value) => setChoice("source", value)}
                   options={[
@@ -467,6 +470,7 @@ export default function Home() {
                 <span id="filter-genre">{t("home.genre")}</span>
                 <Dropdown
                   labelledBy="filter-genre"
+                  testId="genre-filter"
                   value={draft.genre}
                   onChange={(value) => setChoice("genre", value)}
                   options={[
@@ -477,28 +481,28 @@ export default function Home() {
               </div>
               <label className="filter-field">
                 <span>{t("home.year-min")}</span>
-                <input value={draft.yearMin} onChange={setField("yearMin")} inputMode="numeric" maxLength={4} placeholder={t("home.any")} />
+                <input data-testid="year-min" value={draft.yearMin} onChange={setField("yearMin")} inputMode="numeric" maxLength={4} placeholder={t("home.any")} />
               </label>
               <label className="filter-field">
                 <span>{t("home.year-max")}</span>
-                <input value={draft.yearMax} onChange={setField("yearMax")} inputMode="numeric" maxLength={4} placeholder={t("home.any")} />
+                <input data-testid="year-max" value={draft.yearMax} onChange={setField("yearMax")} inputMode="numeric" maxLength={4} placeholder={t("home.any")} />
               </label>
               <label className="filter-field">
                 <span>{t("home.imdb-min")}</span>
-                <input value={draft.imdbMin} onChange={setField("imdbMin")} inputMode="decimal" maxLength={4} placeholder={t("home.any")} />
+                <input data-testid="imdb-min" value={draft.imdbMin} onChange={setField("imdbMin")} inputMode="decimal" maxLength={4} placeholder={t("home.any")} />
               </label>
             </div>
-            {formError && <p className="filter-error" role="alert">{formError}</p>}
+            {formError && <p className="filter-error" role="alert" data-testid="filter-error">{formError}</p>}
             <div className="filters-actions">
-              <button className="row-more" type="submit">{t("home.apply")}</button>
-              <button className="row-more" type="button" onClick={handleClearFilters}>{t("home.reset-filters")}</button>
+              <button className="row-more" type="submit" data-testid="apply-filters">{t("home.apply")}</button>
+              <button className="row-more" type="button" onClick={handleClearFilters} data-testid="reset-filters">{t("home.reset-filters")}</button>
             </div>
           </form>
 
           {isLoadingInitial && <p className="search-status">{t("home.loading")}</p>}
           {searchError && <p className="search-status search-status-error">{searchError}</p>}
           {!isLoadingInitial && !searchError && displayed.length === 0 && !hasMore && (
-            <p className="search-status">{t("home.no-results")}</p>
+            <p className="search-status" data-testid="no-results">{t("home.no-results")}</p>
           )}
 
           <section className="movie-grid-section">
@@ -507,28 +511,34 @@ export default function Home() {
             </div>
             {warning ? <p className="provider-banner provider-banner-warning">{warning}</p> : null}
 
-            <div className="movie-grid">
+            <div className="movie-grid" data-testid="movie-grid">
               {displayed.map((movie, i) => (
-                <article key={`${movie.source}:${movie.id}`} className={`movie-card ${movie.watched ? "movie-card-watched" : "movie-card-unwatched"}`}>
+                <article
+                  key={`${movie.source}:${movie.id}`}
+                  className={`movie-card ${movie.watched ? "movie-card-watched" : "movie-card-unwatched"}`}
+                  data-testid="movie-card"
+                  data-movie-key={`${movie.source}:${movie.id}`}
+                  data-watched={movie.watched ? "true" : "false"}
+                >
                   <button type="button" className="movie-poster" onClick={() => openWatchPage(movie)}>
                     {movie.thumbnail ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={posterUrl(movie.thumbnail)} alt={movie.title} className="movie-poster-image" loading="lazy" />
+                      <img src={posterUrl(movie.thumbnail)} alt={movie.title} className="movie-poster-image" loading="lazy" data-testid="movie-cover" />
                     ) : (
-                      <div className="movie-poster-inner" style={{ background: POSTER_GRADIENTS[i % POSTER_GRADIENTS.length] }}>
+                      <div className="movie-poster-inner" style={{ background: POSTER_GRADIENTS[i % POSTER_GRADIENTS.length] }} data-testid="movie-cover" role="img" aria-label={movie.title}>
                         <p className="movie-poster-year">{movie.year ?? "N/A"}</p>
                       </div>
                     )}
-                    <span className={`watched-badge ${movie.watched ? "is-watched" : "is-unwatched"}`}>
+                    <span className={`watched-badge ${movie.watched ? "is-watched" : "is-unwatched"}`} data-testid="watched-badge">
                       {movie.watched ? t("home.watched") : t("home.unwatched")}
                     </span>
                   </button>
-                  <p className="movie-title">{movie.title}</p>
+                  <p className="movie-title" data-testid="movie-title">{movie.title}</p>
                   <p className="movie-info">
-                    {movie.year ?? "N/A"} · IMDb {movie.imdb_rating !== null ? movie.imdb_rating.toFixed(1) : "N/A"} · {movie.source === "peertube" ? "PeerTube" : "Archive.org"}
+                    <span data-testid="movie-year">{movie.year ?? "N/A"}</span> · <span data-testid="movie-rating">IMDb {movie.imdb_rating !== null ? movie.imdb_rating.toFixed(1) : "N/A"}</span> · {movie.source === "peertube" ? "PeerTube" : "Archive.org"}
                   </p>
                   <div className="card-actions">
-                    <button className="row-more" onClick={() => handleToggleWatched(movie)}>
+                    <button className="row-more" onClick={() => handleToggleWatched(movie)} data-testid="toggle-watched">
                       {movie.watched ? t("home.mark-unwatched") : t("home.mark-watched")}
                     </button>
                   </div>
@@ -536,7 +546,7 @@ export default function Home() {
               ))}
             </div>
 
-            <div ref={sentinelRef} className="scroll-sentinel" />
+            <div ref={sentinelRef} className="scroll-sentinel" data-testid="scroll-sentinel" />
             {isLoadingMore && <p className="search-status">{t("home.loading-more")}</p>}
           </section>
         </div>

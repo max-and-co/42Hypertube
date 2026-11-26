@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,10 +9,14 @@ from schemas import CommentCreate, CommentUpdate
 router = APIRouter()
 
 
+def comment_location(comment_id: int) -> str:
+    """Where a created comment lives (Location header of a 201)."""
+    return f"/api/comments/{comment_id}"
+
+
 @router.get("/comments")
-async def list_comments(request: Request, db: AsyncSession = Depends(get_db)):
+async def list_comments(_user_id: int = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)):
     """GET /api/comments — latest 50 comments with author info (authenticated)."""
-    get_current_user_id(request)
     stmt = (
         select(Comment, User.username.label("author_username"))
         .join(User, User.id == Comment.author_id)
@@ -36,9 +40,8 @@ async def list_comments(request: Request, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/comments/{comment_id:int}")
-async def get_comment(comment_id: int, request: Request, db: AsyncSession = Depends(get_db)):
+async def get_comment(comment_id: int, _user_id: int = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)):
     """GET /api/comments/:id — single comment with author info (authenticated)."""
-    get_current_user_id(request)
     stmt = (
         select(Comment, User.username.label("author_username"))
         .join(User, User.id == Comment.author_id)
@@ -62,12 +65,11 @@ async def get_comment(comment_id: int, request: Request, db: AsyncSession = Depe
 @router.patch("/comments/{comment_id:int}")
 async def update_comment(
     comment_id: int,
-    request: Request,
     data: CommentUpdate,
+    user_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     """PATCH /api/comments/:id — update comment content (author only)."""
-    user_id = get_current_user_id(request)
     result = await db.execute(select(Comment).where(Comment.id == comment_id))
     comment = result.scalars().first()
     if not comment:
@@ -83,9 +85,8 @@ async def update_comment(
 
 
 @router.delete("/comments/{comment_id:int}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_comment(comment_id: int, request: Request, db: AsyncSession = Depends(get_db)):
+async def delete_comment(comment_id: int, user_id: int = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)):
     """DELETE /api/comments/:id — delete a comment (author only)."""
-    user_id = get_current_user_id(request)
     result = await db.execute(select(Comment).where(Comment.id == comment_id))
     comment = result.scalars().first()
     if not comment:
@@ -98,12 +99,12 @@ async def delete_comment(comment_id: int, request: Request, db: AsyncSession = D
 
 @router.post("/comments", status_code=status.HTTP_201_CREATED)
 async def create_comment(
-    request: Request,
     data: CommentCreate,
+    response: Response,
+    author_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     """POST /api/comments — create a comment (authenticated). Body: comment + movie_id."""
-    author_id = get_current_user_id(request)
 
     if data.movie_id is None:
         raise HTTPException(status_code=400, detail="movie_id is required")
@@ -116,11 +117,14 @@ async def create_comment(
     db.add(comment)
     await db.commit()
     await db.refresh(comment)
+    response.headers["Location"] = comment_location(comment.id)
+    author = (await db.execute(select(User.username).where(User.id == author_id))).scalar()
     return {
         "id": comment.id,
         "comment": comment.content,  # the field name the subject's API uses
         "content": comment.content,
         "author_id": comment.author_id,
+        "author_username": author,
         "movie_id": comment.movie_id,
         "created_at": comment.created_at,
     }

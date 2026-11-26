@@ -1,0 +1,119 @@
+# QA stack: docker compose -p hypertube-qa --project-directory . \
+#   -f docker-compose.yml -f tests/docker-compose.test.yml ...
+# (run through tests/run.sh). The app services are the production ones; only
+# their environment, network and the fake upstreams differ.
+services:
+  nginx:
+    ports: !override
+      - "18080:80"
+    volumes: !override
+      - ./tests/.qa/nginx.conf:/etc/nginx/nginx.conf:ro
+    restart: "no"
+    networks: [qa, edge]
+
+  nextjs:
+    restart: "no"
+    networks: [qa]
+
+  user-service:
+    restart: "no"
+    env_file: !override
+      - ./tests/.env.test
+    volumes:
+      - ./tests/.qa/certs/ca.crt:/qa-certs/ca.crt:ro
+    networks: [qa]
+    depends_on:
+      fakenet:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  torrent-service:
+    restart: "no"
+    env_file: !override
+      - ./tests/.env.test
+    volumes:
+      - ./tests/.qa/certs/ca.crt:/qa-certs/ca.crt:ro
+    networks: [qa]
+    depends_on:
+      fakenet:
+        condition: service_healthy
+
+  db:
+    restart: "no"
+    env_file: !override
+      - ./tests/.env.test
+    networks: [qa]
+
+  # archive.org, SepiaSearch + trusted PeerTube instances, OMDb, TMDb,
+  # OpenSubtitles, 42 intra and GitHub OAuth, BitTorrent tracker + seeder.
+  fakenet:
+    build: ./tests/stack/fakenet
+    env_file: [./tests/.env.test]
+    environment:
+      SSL_CERT_FILE: ""
+    volumes:
+      - ./tests/.qa/certs:/certs:ro
+    networks:
+      qa:
+        aliases:
+          - archive.org
+          - sepiasearch.org
+          - video.blender.org
+          - peertube.debian.social
+          - framatube.org
+          - www.omdbapi.com
+          - api.themoviedb.org
+          - api.opensubtitles.com
+          - api.intra.42.fr
+          - github.com
+          - api.github.com
+          - tracker
+
+  mailpit:
+    image: axllent/mailpit:v1.21.0
+    environment:
+      MP_SMTP_TLS_CERT: /certs/mailpit.crt
+      MP_SMTP_TLS_KEY: /certs/mailpit.key
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+    volumes:
+      - ./tests/.qa/certs:/certs:ro
+    networks: [qa]
+
+  backend-tests:
+    build: ./tests/backend
+    profiles: [runner]
+    # Host user: reports in tests/.qa stay removable without root.
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    env_file: [./tests/.env.test]
+    environment:
+      HOME: /tmp
+      SSL_CERT_FILE: ""
+      BASE_URL: http://nginx
+      REPO: /repo
+      OUT: /out
+    volumes:
+      - ./:/repo:ro
+      - ./tests/.qa/out:/out
+      - torrent_media:/qa-media:ro
+    networks: [qa]
+
+  e2e-tests:
+    build: ./tests/e2e
+    profiles: [runner]
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    environment:
+      HOME: /tmp
+      BASE_URL: http://localhost:18080
+      UPSTREAM: nginx:80
+      OUT: /out
+    volumes:
+      - ./tests/.qa/out:/out
+    shm_size: 1gb
+    networks: [qa]
+
+networks:
+  # No route to the internet: a test can only pass on the local fixtures.
+  qa:
+    internal: true
+  edge: {}

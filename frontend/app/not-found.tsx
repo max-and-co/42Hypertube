@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./components/Link";
 import { useEffect, useState } from "react";
 import "./settings/settings.css";
 import { useLanguage } from "./i18n/LanguageContext";
@@ -22,7 +22,7 @@ export default function NotFound() {
     <div className="page-shell">
       <SiteHeader signedIn={signedIn} />
       <main className="settings-page">
-        <div className="settings-card f1">
+        <div className="settings-card f1" data-testid="not-found">
           <p className="section-label">404</p>
           <p className="search-empty">{t("notfound.text")}</p>
           <div className="back-link-wrap">

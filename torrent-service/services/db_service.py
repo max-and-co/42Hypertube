@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import text
 
 import runtime_state
-from config import MEDIA_ROOT, RETENTION_DAYS
+from config import MEDIA_ROOT, RETENTION_DAYS, RETENTION_FIRST_RUN_SECONDS, RETENTION_INTERVAL_SECONDS
 
 logger = logging.getLogger(__name__)
 
@@ -120,11 +120,11 @@ async def purge_unwatched_movies() -> int:
 
 async def retention_cleanup_loop() -> None:
     # user-service creates the tables; on a fresh database give it time first.
-    await asyncio.sleep(60)
+    await asyncio.sleep(RETENTION_FIRST_RUN_SECONDS)
     while True:
         try:
             await purge_unwatched_movies()
         except Exception:
             logger.exception("Retention cleanup failed")
 
-        await asyncio.sleep(6 * 60 * 60)
+        await asyncio.sleep(RETENTION_INTERVAL_SECONDS)

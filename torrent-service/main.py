@@ -2,7 +2,7 @@ import logging
 from typing import Literal
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
 from auth import get_current_user_id
@@ -115,15 +115,13 @@ async def details_endpoint(
 
 
 @app.post("/sessions")
-async def create_session_endpoint(payload: StreamSessionCreate, request: Request):
-    user_id = require_user(request)
+async def create_session_endpoint(payload: StreamSessionCreate, user_id: int = Depends(require_user)):
     return await create_stream_session(payload.source, payload.external_id, user_id)
 
 
 @app.get("/sessions/{session_id}")
-async def get_session_endpoint(session_id: str, request: Request):
-    require_user(request)
-    session = await get_stream_session(session_id)
+async def get_session_endpoint(session_id: str, user_id: int = Depends(require_user)):
+    session = await get_stream_session(session_id, user_id)
     if session is None:
         raise HTTPException(status_code=404, detail="Stream session not found")
     return session
@@ -139,9 +137,8 @@ async def open_stream(session_id: str, request: Request):
 
 
 @app.get("/subtitles/{session_id}")
-async def list_subtitles_endpoint(session_id: str, request: Request):
-    require_user(request)
-    return await list_subtitles(session_id)
+async def list_subtitles_endpoint(session_id: str, user_id: int = Depends(require_user)):
+    return await list_subtitles(session_id, user_id)
 
 
 @app.get("/subtitles/{session_id}/{subtitle_name}")

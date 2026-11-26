@@ -62,6 +62,9 @@ SUPPORTED_SOURCES = ("archive", "peertube")
 MEDIA_ROOT = Path(os.getenv("TORRENT_MEDIA_DIR", "/data/media"))
 SUBTITLES_ROOT = Path(os.getenv("TORRENT_SUBTITLES_DIR", "/data/subtitles"))
 RETENTION_DAYS = int(os.getenv("MEDIA_RETENTION_DAYS", "30"))
+# When the retention cleanup runs: first pass after startup, then every interval.
+RETENTION_FIRST_RUN_SECONDS = float(os.getenv("MEDIA_RETENTION_FIRST_RUN_SECONDS", "60"))
+RETENTION_INTERVAL_SECONDS = float(os.getenv("MEDIA_RETENTION_INTERVAL_SECONDS", str(6 * 60 * 60)))
 
 # Played while downloading: ready once this many bytes from the START of the
 # film are on disk (pieces are fetched in order, see session_service).

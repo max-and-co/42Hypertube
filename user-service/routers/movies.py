@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth import get_current_user_id, get_db, create_service_token, form_error, parse_form
 from models import Movie, Comment, ExternalMovieCache, MovieWatchState, User
 from ratings import normalize_title, rating_of, ratings_for
+from routers.comments import comment_location
 from schemas import CommentCreate, WatchToggleRequest, ExternalMovieIngestRequest
 
 router = APIRouter()
@@ -109,9 +110,8 @@ async def _validate_thumbnail_url(url: str) -> str:
 
 
 @router.get("/movies/thumbnail")
-async def proxy_thumbnail(request: Request, url: str = Query(..., max_length=2048)):
+async def proxy_thumbnail(url: str = Query(..., max_length=2048), _user_id: int = Depends(get_current_user_id)):
     """Same-origin passthrough for remote poster images."""
-    get_current_user_id(request)
 
     try:
         target = await _validate_thumbnail_url(url)
@@ -464,9 +464,9 @@ async def discover_movies(
     year_max: int | None = Query(None, ge=1870, le=2100),
     imdb_min: float | None = Query(None, ge=0, le=10),
     cursor: str | None = Query(None, max_length=1000, pattern=r"^[a-z0-9.,=-]*$"),
+    user_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    user_id = get_current_user_id(request)
     q = q.strip()
 
     # Subject III.2.2: search results are sorted by name; without a search the
@@ -692,6 +692,7 @@ async def get_movie(movie_id: int, db: AsyncSession = Depends(get_db)):
         "imdb_id": movie.imdb_id,
         "tmdb_id": movie.tmdb_id,
         "duration_minutes": movie.duration_minutes,
+        "length": movie.duration_minutes,  # minutes; the name the subject's API uses
         "available_subtitles": _split_csv(movie.subtitle_languages or movie.available_subtitles),
         "genres": _split_csv(movie.genres),
         "thumbnail": movie.thumbnail,
@@ -824,12 +825,11 @@ async def ingest_external_movie(request: Request, db: AsyncSession = Depends(get
 @router.get("/movies/{movie_id:int}/comments")
 async def list_comments_for_movie(
     movie_id: int,
-    request: Request,
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    _user_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    get_current_user_id(request)
 
     movie_result = await db.execute(select(Movie.id).where(Movie.id == movie_id))
     if movie_result.scalar() is None:
@@ -862,12 +862,12 @@ async def list_comments_for_movie(
 @router.post("/movies/{movie_id:int}/comments", status_code=status.HTTP_201_CREATED)
 async def create_comment_for_movie(
     movie_id: int,
-    request: Request,
     data: CommentCreate,
+    response: Response,
+    author_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     """POST /api/movies/:movie_id/comments — create a comment (authenticated)."""
-    author_id = get_current_user_id(request)
 
     result = await db.execute(select(Movie).where(Movie.id == movie_id))
     if not result.scalars().first():
@@ -877,6 +877,7 @@ async def create_comment_for_movie(
     db.add(comment)
     await db.commit()
     await db.refresh(comment)
+    response.headers["Location"] = comment_location(comment.id)
 
     author_result = await db.execute(select(User.username).where(User.id == author_id))
     author_username = author_result.scalar() or "unknown"
@@ -916,12 +917,11 @@ async def list_watched_movies(request: Request, db: AsyncSession = Depends(get_d
 @router.post("/movies/{external_id}/watched-toggle")
 async def toggle_watched_state(
     external_id: str,
-    request: Request,
     data: WatchToggleRequest,
     source: Literal["archive", "peertube"] = "archive",
+    user_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    user_id = get_current_user_id(request)
     if not 1 <= len(external_id) <= 128:
         raise HTTPException(status_code=422, detail="Invalid video id")
     result = await db.execute(

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
+import Link from "../components/Link";
 import "./reset-password.css";
 import { useLanguage } from "../i18n/LanguageContext";
 import { sendForm } from "../lib/api";
@@ -73,10 +73,10 @@ function ResetPasswordForm() {
 
         <p className="section-label f3">{t("reset.section")}</p>
 
-        {error && <p className="error-msg">⚠ {localize(error, t)}</p>}
+        {error && <p className="error-msg" role="alert" data-testid="reset-error">⚠ {localize(error, t)}</p>}
 
         {success ? (
-          <div className="success-box f4">
+          <div className="success-box f4" data-testid="reset-success">
             <p className="success-msg">
               {t("reset.success")}
             </p>
@@ -87,8 +87,10 @@ function ResetPasswordForm() {
         ) : (
           <form onSubmit={handleSubmit} className="reset-form" noValidate>
             <div className="field f4">
-              <label className="field-label">{t("reset.new")}</label>
+              <label className="field-label" htmlFor="reset-new">{t("reset.new")}</label>
               <input
+                id="reset-new"
+                data-testid="reset-password"
                 type="password"
                 className="field-input"
                 placeholder="· · · · · · · ·"
@@ -101,8 +103,10 @@ function ResetPasswordForm() {
             </div>
 
             <div className="field f5">
-              <label className="field-label">{t("reset.confirm")}</label>
+              <label className="field-label" htmlFor="reset-confirm">{t("reset.confirm")}</label>
               <input
+                id="reset-confirm"
+                data-testid="reset-confirm"
                 type="password"
                 className="field-input"
                 placeholder="· · · · · · · ·"
@@ -114,7 +118,7 @@ function ResetPasswordForm() {
             </div>
 
             <div className="f6">
-              <button type="submit" className="submit-btn" disabled={!token}>
+              <button type="submit" className="submit-btn" disabled={!token} data-testid="reset-submit">
                 {t("reset.submit")}
               </button>
             </div>

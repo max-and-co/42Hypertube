@@ -413,7 +413,7 @@ async def _mark_ready(session_id: str, movie_id: int, video_path: Path, mode: st
             session.update(status="ready", mode=mode, stream_url=f"/api/stream/{session_id}", updated_at=now_iso())
 
 
-async def _publish_subtitles(session_id: str, movie: dict[str, Any], paths: list[Path], preferred: str) -> None:
+async def _publish_subtitles(session_id: str, movie: dict[str, Any], paths: list[Path]) -> None:
     # Auto captions carry no language in their name: they transcribe the
     # film's own language (English when archive.org does not say).
     spoken = normalize_language(movie.get("original_language")) or "en"
@@ -433,12 +433,9 @@ async def _publish_subtitles(session_id: str, movie: dict[str, Any], paths: list
             return
         # "x.srt" and its converted "x.vtt" are the same track: keep one.
         merged = list({t["local_path"]: t for t in session["subtitle_tracks"] + tracks}.values())
-        merged.sort(key=lambda t: 0 if t["language"] == preferred else (1 if t["language"] == "en" else 2))
+        merged.sort(key=lambda t: 0 if t["language"] == "en" else 1)
         session["subtitle_tracks"] = merged
         languages = {t["language"] for t in merged}
-        session["default_subtitle_language"] = subtitle_service.default_language(
-            preferred, movie.get("original_language"), languages
-        )
         session["updated_at"] = now_iso()
 
     await update_movie_state(int(movie["id"]), subtitle_languages=",".join(sorted(languages - {"und"})) or None)
@@ -455,7 +452,7 @@ async def _fetch_external_subtitles(session_id: str, movie: dict[str, Any], pref
         missing = [language for language in languages if language not in have]
         if missing:
             paths += await subtitle_service.opensubtitles(movie.get("imdb_id"), source, external_id, missing)
-        await _publish_subtitles(session_id, movie, paths, preferred)
+        await _publish_subtitles(session_id, movie, paths)
     except Exception:
         logger.exception("External subtitle lookup failed", extra={"session_id": session_id})
 
@@ -620,7 +617,7 @@ async def _serve_from_disk(session_id: str, movie: dict[str, Any], video: Path, 
     src = TorrentFile(path=video, size=video.stat().st_size, complete=True)
     runtime_state.SOURCES[session_id] = src
     subtitles = [p for p in video.parent.rglob("*") if p.is_file() and is_subtitle_file(p.name)]
-    await _publish_subtitles(session_id, movie, subtitles, preferred)
+    await _publish_subtitles(session_id, movie, subtitles)
     await _set(session_id, progress=1.0)
     if _needs_conversion(video):
         await _convert_live(session_id, movie_id, src, video.with_suffix(".mp4"))
@@ -732,7 +729,7 @@ async def _download(session_id: str, movie: dict[str, Any], target_dir: Path, pr
                     sizes = handle.torrent_file().files()
                     finished = [(i, p) for i, p in subtitle_files if progress[i] >= sizes.file_size(i)]
                     if finished:
-                        await _publish_subtitles(session_id, movie, [p for _, p in finished], preferred)
+                        await _publish_subtitles(session_id, movie, [p for _, p in finished])
                         subtitle_files = [f for f in subtitle_files if f not in finished]
 
                 if _needs_conversion(src.path):
@@ -759,6 +756,11 @@ async def _download(session_id: str, movie: dict[str, Any], target_dir: Path, pr
             src.handle = None
         lt_session.remove_torrent(handle)
         lt_session.pause()
+
+    # Subtitle files completed during the last poll were not published yet.
+    leftovers = [path for _, path in subtitle_files if path.is_file()]
+    if leftovers:
+        await _publish_subtitles(session_id, movie, leftovers)
 
     # Kept on disk so the next viewer does not download it again.
     if not _needs_conversion(src.path):
@@ -813,8 +815,12 @@ async def _run_session(session_id: str) -> None:
 # ── Public API used by main.py ────────────────────────────────────────────────
 
 
-def public_view(session: dict[str, Any]) -> dict[str, Any]:
-    """What a browser may see of a session: no paths, no other user's id."""
+def public_view(session: dict[str, Any], preferred: str) -> dict[str, Any]:
+    """What a browser may see of a session: no paths, no other user's id.
+
+    A session is shared by everyone watching the film, but subtitles follow
+    each viewer's preferred language (subject III.3)."""
+    languages = {t["language"] for t in session["subtitle_tracks"]}
     return {
         "session_id": session["session_id"],
         "movie_id": session["movie_id"],
@@ -829,7 +835,9 @@ def public_view(session: dict[str, Any]) -> dict[str, Any]:
         "subtitle_tracks": [
             {"language": t["language"], "label": t["label"], "url": t["url"]} for t in session["subtitle_tracks"]
         ],
-        "default_subtitle_language": session.get("default_subtitle_language"),
+        "default_subtitle_language": subtitle_service.default_language(
+            preferred, session.get("original_language"), languages
+        ),
         "updated_at": session.get("updated_at"),
     }
 
@@ -859,13 +867,19 @@ async def create_stream_session(source: str, external_id: str, user_id: int) -> 
     if movie is None:
         raise HTTPException(status_code=404, detail="Open the film page first")
 
+    preferred = await fetch_user_pref_language(user_id)
     key = session_key(source, external_id)
     async with runtime_state.STREAM_LOCK:
         existing_id = runtime_state.STREAM_INDEX.get(key)
         existing = runtime_state.STREAM_SESSIONS.get(existing_id) if existing_id else None
         if existing is not None and _still_usable(existing_id, existing):
             existing["updated_at"] = now_iso()
-            reused = public_view(existing)
+            reused = public_view(existing, preferred)
+            # This viewer may want a subtitle language nobody asked for yet.
+            wanted = set(subtitle_service.wanted_languages(preferred, existing.get("original_language")))
+            missing = wanted - existing.setdefault("requested_languages", set())
+            existing["requested_languages"] |= wanted
+            session_id = existing_id
         else:
             reused = None
             if existing_id:
@@ -885,7 +899,8 @@ async def create_stream_session(source: str, external_id: str, user_id: int) -> 
                 "stream_url": None,
                 "selected_file": None,
                 "subtitle_tracks": [],
-                "default_subtitle_language": None,
+                "original_language": movie.get("original_language"),
+                "requested_languages": set(subtitle_service.wanted_languages(preferred, movie.get("original_language"))),
                 "error": None,
                 "created_at": now_iso(),
                 "updated_at": now_iso(),
@@ -896,17 +911,20 @@ async def create_stream_session(source: str, external_id: str, user_id: int) -> 
     if reused is not None:
         # Watching again counts as watching: keeps the film from the monthly purge.
         await update_movie_state(int(movie["id"]), last_watched_at=datetime.now(timezone.utc))
+        if missing:
+            _spawn(_fetch_external_subtitles(session_id, movie, preferred))
         return reused
 
     runtime_state.TORRENT_RUNNERS[session_id] = asyncio.create_task(_run_session(session_id))
     logger.info("Created stream session %s for %s:%s", session_id, source, external_id)
-    return public_view(session)
+    return public_view(session, preferred)
 
 
-async def get_stream_session(session_id: str) -> dict[str, Any] | None:
+async def get_stream_session(session_id: str, user_id: int) -> dict[str, Any] | None:
+    preferred = await fetch_user_pref_language(user_id)
     async with runtime_state.STREAM_LOCK:
         session = runtime_state.STREAM_SESSIONS.get(session_id)
-        return public_view(session) if session else None
+        return public_view(session, preferred) if session else None
 
 
 async def get_stream_target(session_id: str) -> tuple[str, TorrentFile | LiveOutput]:
@@ -931,8 +949,8 @@ async def get_stream_target(session_id: str) -> tuple[str, TorrentFile | LiveOut
     return "direct", src
 
 
-async def list_subtitles(session_id: str) -> dict[str, Any]:
-    session = await get_stream_session(session_id)
+async def list_subtitles(session_id: str, user_id: int) -> dict[str, Any]:
+    session = await get_stream_session(session_id, user_id)
     if session is None:
         raise HTTPException(status_code=404, detail="Stream session not found")
     return {"session_id": session_id, "subtitle_tracks": session["subtitle_tracks"]}

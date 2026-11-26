@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "../components/Link";
 import "./login.css";
 import { useLanguage } from "../i18n/LanguageContext";
 import { getSessionUser, sendForm } from "../lib/api";
@@ -47,7 +47,8 @@ export default function Login() {
 
   return (
     <div className="page-shell">
-      <SiteHeader />
+      {/* Signed-in visitors are sent to the library, whose header has the logout. */}
+      <SiteHeader signedIn={false} />
       <main className="login-page">
         <div className="login-card f1">
           <div className="login-header">
@@ -59,13 +60,14 @@ export default function Login() {
 
           <p className="section-label f3">{t("login.section")}</p>
 
-          {error && <p className="error-msg" role="alert">⚠ {localize(error, t)}</p>}
+          {error && <p className="error-msg" role="alert" data-testid="login-error">⚠ {localize(error, t)}</p>}
 
           <form onSubmit={handleLogin} className="login-form" noValidate>
             <div className="field f4">
               <label className="field-label" htmlFor="login-identifier">{t("login.username-label")}</label>
               <input
                 id="login-identifier"
+                data-testid="login-identifier"
                 type="text"
                 className="field-input"
                 placeholder={t("login.username-placeholder")}
@@ -81,6 +83,7 @@ export default function Login() {
               <label className="field-label" htmlFor="login-password">{t("login.password-label")}</label>
               <input
                 id="login-password"
+                data-testid="login-password"
                 type="password"
                 className="field-input"
                 placeholder="· · · · · · · ·"
@@ -93,13 +96,13 @@ export default function Login() {
             </div>
 
             <div className="forgot-row f5">
-              <Link href="/forgot-password" className="forgot-link">
+              <Link href="/forgot-password" className="forgot-link" data-testid="forgot-password-link">
                 {t("login.forgot")}
               </Link>
             </div>
 
             <div className="f6">
-              <button type="submit" className="submit-btn" disabled={submitting}>
+              <button type="submit" className="submit-btn" disabled={submitting} data-testid="login-submit">
                 {t("login.submit")}
               </button>
             </div>
@@ -110,10 +113,10 @@ export default function Login() {
           <p className="oauth-label f6">{t("login.oauth-label")}</p>
 
           <div className="oauth-buttons f6">
-            <a href="/api/oauth/42/login" className="oauth-btn">
+            <a href="/api/oauth/42/login" className="oauth-btn" data-testid="oauth-42">
               42 Network
             </a>
-            <a href="/api/oauth/github/login" className="oauth-btn">
+            <a href="/api/oauth/github/login" className="oauth-btn" data-testid="oauth-github">
               GitHub
             </a>
           </div>

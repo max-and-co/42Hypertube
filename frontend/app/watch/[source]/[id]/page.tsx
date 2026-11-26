@@ -1,13 +1,14 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "../../../components/Link";
 import { useParams, useRouter } from "next/navigation";
 import "./watch.css";
 import { useLanguage } from "../../../i18n/LanguageContext";
-import { getSessionUser, logout } from "../../../lib/api";
+import { getSessionUser, signOut } from "../../../lib/api";
 import { localize } from "../../../lib/messages";
 import { commentError, MAX_COMMENT_LENGTH } from "../../../lib/validation";
+import { releaseMedia } from "../../../lib/media";
 import SiteFooter from "../../../components/SiteFooter";
 
 type MovieDetails = {
@@ -75,6 +76,24 @@ export default function WatchPage() {
   const [commentError_, setCommentError] = useState<string | null>(null);
   const [commentSubmitting, setCommentSubmitting] = useState(false);
   const markedWatched = useRef(false);
+  // Last player element: kept after unmount (React clears refs before effect
+  // cleanups run) so it can still be released.
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const keepVideo = useCallback((element: HTMLVideoElement | null) => {
+    if (element) videoRef.current = element;
+  }, []);
+
+  // Leaving the page (in the app or for another site) never aborts a
+  // half-loaded video: see lib/media.ts.
+  useEffect(() => {
+    const player = () => videoRef.current;
+    const release = () => releaseMedia(player());
+    window.addEventListener("pagehide", release);
+    return () => {
+      window.removeEventListener("pagehide", release);
+      release();
+    };
+  }, []);
 
   const fetchComments = useCallback(async (targetMovieId: number) => {
     const response = await fetch(`/api/movies/${targetMovieId}/comments?page=1&limit=50`);
@@ -164,6 +183,8 @@ export default function WatchPage() {
   }, [externalId, session, source]);
 
   const streamSrc = session && PLAYABLE.has(session.status) ? `/api/stream/${session.session_id}` : null;
+  // Only one track may be the default: the first one in the viewer's language.
+  const defaultTrackUrl = session?.subtitle_tracks.find((track) => track.language === session.default_subtitle_language)?.url;
 
   const handleRetry = async () => {
     setError(null);
@@ -198,10 +219,7 @@ export default function WatchPage() {
     }
   };
 
-  const handleLogout = async () => {
-    await logout();
-    router.replace("/login");
-  };
+  const handleLogout = () => signOut();
 
   const statusLabel = session ? t(`watch.status-${session.status}`) : t("watch.status-queued");
 
@@ -210,18 +228,18 @@ export default function WatchPage() {
       <header className="watch-header">
         <button className="watch-back" onClick={() => router.push("/home")}>{t("back")}</button>
         <Link href="/home" className="watch-brand">LUMIERE</Link>
-        <button className="watch-logout" onClick={handleLogout}>{t("logout")}</button>
+        <button className="watch-logout" onClick={handleLogout} data-testid="logout-button">{t("logout")}</button>
       </header>
 
       <main>
         {loading && <p className="watch-status">{t("watch.preparing")}</p>}
-        {error && <p className="watch-status watch-status-error" role="alert">{error}</p>}
+        {error && <p className="watch-status watch-status-error" role="alert" data-testid="watch-error">{error}</p>}
 
         {!loading && movie && (
           <div className="watch-main">
             <section className="watch-player-panel">
               {streamSrc ? (
-                <video key={streamSrc} className="watch-player" controls playsInline poster={posterUrl(movie.cover_image || movie.thumbnail)}>
+                <video key={streamSrc} ref={keepVideo} className="watch-player" controls playsInline poster={posterUrl(movie.cover_image || movie.thumbnail)} data-testid="video-player">
                   <source src={streamSrc} type="video/mp4" />
                   {(session?.subtitle_tracks || []).map((track) => (
                     <track
@@ -230,12 +248,12 @@ export default function WatchPage() {
                       label={track.label}
                       srcLang={track.language === "und" ? undefined : track.language}
                       kind="subtitles"
-                      default={track.language === session?.default_subtitle_language}
+                      default={track.url === defaultTrackUrl}
                     />
                   ))}
                 </video>
               ) : (
-                <div className="watch-player watch-player-placeholder">
+                <div className="watch-player watch-player-placeholder" data-testid="stream-status" data-status={session?.status ?? "queued"}>
                   <p>{t("watch.stream-status")} {statusLabel}</p>
                   {session?.status === "error" ? (
                     <>
@@ -251,7 +269,7 @@ export default function WatchPage() {
                 </div>
               )}
               {streamSrc && session?.status !== "complete" && (
-                <p className="watch-progress">
+                <p className="watch-progress" data-testid="stream-progress" data-progress={session?.progress ?? 0}>
                   {t("watch.progress")} {Math.round((session?.progress ?? 0) * 100)}%
                   {session?.mode === "live" ? ` · ${t("watch.live-note")}` : ""}
                 </p>
@@ -262,23 +280,23 @@ export default function WatchPage() {
               <div className="watch-cover-wrap">
                 {movie.cover_image || movie.thumbnail ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img className="watch-cover" src={posterUrl(movie.cover_image || movie.thumbnail)} alt={movie.title} />
+                  <img className="watch-cover" src={posterUrl(movie.cover_image || movie.thumbnail)} alt={movie.title} data-testid="details-cover" />
                 ) : (
-                  <div className="watch-cover watch-cover-fallback" />
+                  <div className="watch-cover watch-cover-fallback" data-testid="details-cover" role="img" aria-label={movie.title} />
                 )}
               </div>
 
               <div className="watch-meta">
-                <h1 className="watch-title">{movie.title}</h1>
+                <h1 className="watch-title" data-testid="details-title">{movie.title}</h1>
                 <p className="watch-meta-line">
-                  {movie.year || "N/A"} · {movie.duration_minutes ? `${movie.duration_minutes} min` : t("watch.duration-unknown")} · IMDb {movie.imdb_rating || "N/A"}
+                  <span data-testid="details-year">{movie.year || "N/A"}</span> · <span data-testid="details-length">{movie.duration_minutes ? `${movie.duration_minutes} min` : t("watch.duration-unknown")}</span> · <span data-testid="details-rating">IMDb {movie.imdb_rating || "N/A"}</span>
                 </p>
-                <p className="watch-meta-line">{(movie.genres || []).join(" · ") || t("watch.genre-unknown")}</p>
-                {movie.description ? <p className="watch-summary">{movie.description}</p> : null}
-                <p className="watch-credit"><strong>{t("watch.director")}:</strong> {movie.director || t("watch.unknown")}</p>
-                <p className="watch-credit"><strong>{t("watch.producer")}:</strong> {movie.producer || t("watch.unknown")}</p>
-                <p className="watch-credit"><strong>{t("watch.cast")}:</strong> {(movie.main_cast || []).join(", ") || t("watch.unknown")}</p>
-                <p className="watch-credit"><strong>{t("watch.subtitles")}:</strong> {(session?.subtitle_tracks || []).map((tr) => tr.label).join(", ") || t("watch.none-detected")}</p>
+                <p className="watch-meta-line" data-testid="details-genres">{(movie.genres || []).join(" · ") || t("watch.genre-unknown")}</p>
+                {movie.description ? <p className="watch-summary" data-testid="details-summary">{movie.description}</p> : null}
+                <p className="watch-credit" data-testid="details-director"><strong>{t("watch.director")}:</strong> {movie.director || t("watch.unknown")}</p>
+                <p className="watch-credit" data-testid="details-producer"><strong>{t("watch.producer")}:</strong> {movie.producer || t("watch.unknown")}</p>
+                <p className="watch-credit" data-testid="details-cast"><strong>{t("watch.cast")}:</strong> {(movie.main_cast || []).join(", ") || t("watch.unknown")}</p>
+                <p className="watch-credit" data-testid="details-subtitles"><strong>{t("watch.subtitles")}:</strong> {(session?.subtitle_tracks || []).map((tr) => tr.label).join(", ") || t("watch.none-detected")}</p>
               </div>
             </section>
 
@@ -291,24 +309,25 @@ export default function WatchPage() {
                   placeholder={t("watch.comment-placeholder")}
                   maxLength={MAX_COMMENT_LENGTH}
                   aria-label={t("watch.comment-placeholder")}
+                  data-testid="comment-input"
                   rows={3}
                 />
                 <p className="field-hint">{commentDraft.trim().length} / {MAX_COMMENT_LENGTH}</p>
-                {commentError_ && <p className="filter-error" role="alert">{localize(commentError_, t)}</p>}
-                <button type="submit" disabled={commentSubmitting || !commentDraft.trim()}>
+                {commentError_ && <p className="filter-error" role="alert" data-testid="comment-error">{localize(commentError_, t)}</p>}
+                <button type="submit" disabled={commentSubmitting || !commentDraft.trim()} data-testid="comment-submit">
                   {commentSubmitting ? t("watch.posting") : t("watch.post")}
                 </button>
               </form>
 
-              <div className="watch-comment-list">
+              <div className="watch-comment-list" data-testid="comment-list">
                 {comments.length === 0 ? <p className="watch-empty">{t("watch.no-comments")}</p> : null}
                 {comments.map((comment) => (
-                  <article key={comment.id} className="watch-comment">
+                  <article key={comment.id} className="watch-comment" data-testid="comment">
                     <p className="watch-comment-author">
-                      <Link href={`/users/${comment.author_id}`}>{comment.author_username}</Link>
+                      <Link href={`/users/${comment.author_id}`} data-testid="comment-author">{comment.author_username}</Link>
                       <span className="watch-comment-date"> · {new Date(comment.created_at).toLocaleDateString(lang)}</span>
                     </p>
-                    <p>{comment.content}</p>
+                    <p data-testid="comment-body">{comment.content}</p>
                   </article>
                 ))}
               </div>

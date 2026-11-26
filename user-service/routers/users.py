@@ -132,11 +132,10 @@ async def update_me(request: Request, db: AsyncSession = Depends(get_db)):
 
 @router.post("/me/avatar")
 async def upload_avatar(
-    request: Request,
     file: UploadFile = File(...),
+    user_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    user_id = get_current_user_id(request)
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalars().first()
     if not user:
@@ -237,8 +236,11 @@ async def get_user_profile(user_id: str, request: Request, db: AsyncSession = De
 
 
 @router.get("/search")
-async def search_users(request: Request, q: str = Query("", max_length=30), db: AsyncSession = Depends(get_db)):
-    get_current_user_id(request)
+async def search_users(
+    q: str = Query("", max_length=30),
+    _user_id: int = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
     q = q.strip()
     if len(q) < 2:
         return []
@@ -252,44 +254,47 @@ async def search_users(request: Request, q: str = Query("", max_length=30), db: 
 
 
 # Registered last to avoid shadowing string paths above
+def _api_user(user: User, requester_id: int) -> dict:
+    """The REST representation of a user. The e-mail is private (subject
+    III.1 / III.4): only the account owner ever receives it."""
+    payload = {"id": user.id, "username": user.username, "profile_picture": user.profile_picture}
+    if user.id == requester_id:
+        payload["email"] = user.email
+    return payload
+
+
 @router.get("/{user_id:int}")
-async def get_user_by_id(user_id: int, request: Request, db: AsyncSession = Depends(get_db)):
-    """GET /api/users/:id — returns username, email, profile_picture (authenticated)."""
-    get_current_user_id(request)
+async def get_user_by_id(
+    user_id: int,
+    current_id: int = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """GET /api/users/:id — username and profile picture URL (+ e-mail for the owner)."""
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalars().first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    return {
-        "id": user.id,
-        "username": user.username,
-        "email": user.email,
-        "profile_picture": user.profile_picture,
-    }
+    return _api_user(user, current_id)
 
 
 @router.patch("/{user_id:int}")
 async def update_user_by_id(
     user_id: int,
-    request: Request,
     data: UserUpdateById,
+    current_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    """PATCH /api/users/:id
+    """PATCH /api/users/:id — username, email, password, profile picture URL.
 
-    The subject lets any authenticated user update any profile, so username and
-    profile picture can be changed on anyone. The credentials that control an
-    account (e-mail, password) can only be changed by its owner: otherwise any
-    member could take over any other account (403).
+    Subject III.4: restricted to the authenticated user's own profile; any
+    attempt to modify another user's profile is a 403.
     """
-    current_id = get_current_user_id(request)
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalars().first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-
-    if (data.email is not None or data.password is not None) and current_id != user_id:
-        raise HTTPException(status_code=403, detail="Only the account owner can change its e-mail or password")
+    if current_id != user_id:
+        raise HTTPException(status_code=403, detail="You can only modify your own profile")
 
     if data.username is not None:
         existing = await db.execute(
@@ -310,9 +315,4 @@ async def update_user_by_id(
 
     await db.commit()
     await db.refresh(user)
-    return {
-        "id": user.id,
-        "username": user.username,
-        "email": user.email,
-        "profile_picture": user.profile_picture,
-    }
+    return _api_user(user, current_id)

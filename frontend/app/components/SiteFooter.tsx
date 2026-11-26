@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./Link";
 import { useLanguage } from "../i18n/LanguageContext";
 
 // Every page ends with this footer (subject: header, main section and footer).

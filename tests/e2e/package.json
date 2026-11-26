@@ -1,0 +1,11 @@
+{
+  "name": "hypertube-e2e",
+  "private": true,
+  "description": "Playwright end-to-end tests for Hypertube (subject v7.1). Run through tests/run.sh.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.0"
+  }
+}

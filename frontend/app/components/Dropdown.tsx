@@ -12,12 +12,13 @@ type Props = {
   labelledBy?: string;
   className?: string;
   align?: "left" | "right";
+  testId?: string;
 };
 
 // A themed replacement for <select>: the native list is drawn by the OS
 // (white on macOS) and cannot be styled. Keyboard: arrows, Home/End,
 // Enter/Space to pick, Escape to close, first letter to jump.
-export default function Dropdown({ value, options, onChange, ariaLabel, labelledBy, className = "", align = "left" }: Props) {
+export default function Dropdown({ value, options, onChange, ariaLabel, labelledBy, className = "", align = "left", testId }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -120,6 +121,7 @@ export default function Dropdown({ value, options, onChange, ariaLabel, labelled
         aria-controls={listId}
         aria-label={ariaLabel}
         aria-labelledby={labelledBy}
+        data-testid={testId}
         onClick={() => (open ? setOpen(false) : openList())}
       >
         <span className="dropdown-value">{selected?.label}</span>

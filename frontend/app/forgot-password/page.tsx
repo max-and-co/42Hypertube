@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "../components/Link";
 import "./forgot-password.css";
 import { useLanguage } from "../i18n/LanguageContext";
 import { sendForm } from "../lib/api";
@@ -52,10 +52,10 @@ export default function ForgotPassword() {
 
         <p className="section-label f3">{t("forgot.section")}</p>
 
-        {error && <p className="error-msg">⚠ {localize(error, t)}</p>}
+        {error && <p className="error-msg" role="alert" data-testid="forgot-error">⚠ {localize(error, t)}</p>}
 
         {success ? (
-          <div className="success-box f4">
+          <div className="success-box f4" data-testid="forgot-success">
             <p className="success-msg">
               {t("forgot.success")}
             </p>
@@ -66,8 +66,10 @@ export default function ForgotPassword() {
         ) : (
           <form onSubmit={handleSubmit} className="forgot-form" noValidate>
             <div className="field f4">
-              <label className="field-label">{t("forgot.email")}</label>
+              <label className="field-label" htmlFor="forgot-email">{t("forgot.email")}</label>
               <input
+                id="forgot-email"
+                data-testid="forgot-email"
                 type="email"
                 className="field-input"
                 placeholder={t("forgot.email-placeholder")}
@@ -79,7 +81,7 @@ export default function ForgotPassword() {
             </div>
 
             <div className="f5">
-              <button type="submit" className="submit-btn">
+              <button type="submit" className="submit-btn" data-testid="forgot-submit">
                 {t("forgot.submit")}
               </button>
             </div>

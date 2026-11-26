@@ -1,3 +1,5 @@
+import { releaseAllMedia } from "./media";
+
 // Small fetch helpers shared by every page.
 //
 // The subject forbids any error in the browser console, and Chrome prints every
@@ -17,6 +19,7 @@ export type SessionUser = {
 };
 
 export async function getSessionUser(): Promise<SessionUser | null> {
+  await completePendingSignOut();
   try {
     const res = await fetch("/api/auth/session", { cache: "no-store" });
     if (!res.ok) return null;
@@ -54,6 +57,42 @@ export async function logout(): Promise<void> {
   } catch {
     // Leaving for the login page anyway.
   }
+}
+
+// One-click logout from any page. The page is left first, with a full page
+// load, and the login page then ends the session. Ending it while the old
+// page is still running would let its pending work (a playing video and its
+// subtitle tracks, a profile or poster request already on its way) reach the
+// API without a session: 401s, which the browser prints as console errors
+// (subject V.1). The flag lives in sessionStorage, which another site cannot
+// set, so a link cannot log anyone out.
+const SIGN_OUT_KEY = "hypertube.sign-out";
+let signingOut: Promise<void> | null = null;
+
+export function signOut(): void {
+  releaseAllMedia();
+  try {
+    sessionStorage.setItem(SIGN_OUT_KEY, "1");
+  } catch {
+    // Storage blocked: end the session here, then leave.
+    void logout().then(() => window.location.replace("/login"));
+    return;
+  }
+  window.location.replace("/login");
+}
+
+function completePendingSignOut(): Promise<void> {
+  if (!signingOut) {
+    let pending = false;
+    try {
+      pending = sessionStorage.getItem(SIGN_OUT_KEY) === "1";
+      sessionStorage.removeItem(SIGN_OUT_KEY);
+    } catch {
+      // No storage: nothing can be pending.
+    }
+    signingOut = pending ? logout() : Promise.resolve();
+  }
+  return signingOut;
 }
 
 // Profile pictures are our own uploads or, set through the API, any https URL.

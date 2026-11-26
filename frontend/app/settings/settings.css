@@ -92,16 +92,25 @@
 }
 
 .search-result-item {
+  border-bottom: 1px solid var(--rule);
+}
+.search-result-item:last-child { border-bottom: 0; }
+.search-result-button {
   display: flex;
   align-items: center;
   gap: 16px;
+  width: 100%;
   padding: 13px 0;
-  border-bottom: 1px solid var(--rule);
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   transition: color 0.14s var(--ease);
 }
-.search-result-item:last-child { border-bottom: 0; }
-.search-result-item:hover { color: var(--rose); }
+.search-result-button:hover,
+.search-result-button:focus-visible { color: var(--rose); }
 
 .result-avatar {
   display: flex;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "../../components/Link";
 import { useParams, useRouter } from "next/navigation";
 import "../../settings/settings.css";
 import { useLanguage } from "../../i18n/LanguageContext";
@@ -39,10 +39,14 @@ export default function UserProfilePage() {
         router.replace("/login");
         return;
       }
-      const res = await fetch(`/api/users/profile/${id}`);
-      const data = res.ok ? await res.json() : null;
-      if (data && data.ok !== false) setProfile(data);
-      else setMissing(true);
+      try {
+        const res = await fetch(`/api/users/profile/${id}`);
+        const data = res.ok ? await res.json() : null;
+        if (data && data.ok !== false) setProfile(data);
+        else setMissing(true);
+      } catch {
+        // Network gone or the page is being left: nothing to show.
+      }
     });
   }, [params.id, router]);
 
@@ -52,22 +56,22 @@ export default function UserProfilePage() {
       <main className="settings-page">
         <div className="settings-card f1">
           <p className="section-label">{t("profile.title")}</p>
-          {missing && <p className="search-empty">{t("profile.not-found")}</p>}
+          {missing && <p className="search-empty" data-testid="profile-not-found">{t("profile.not-found")}</p>}
           {profile && (
-            <div className="profile-card">
+            <div className="profile-card" data-testid="profile">
               <div className="profile-avatar-wrap">
                 {profile.profile_picture ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={avatarUrl(profile.profile_picture)} alt={profile.username} className="profile-avatar-img" />
+                  <img src={avatarUrl(profile.profile_picture)} alt={profile.username} className="profile-avatar-img" data-testid="profile-avatar" />
                 ) : (
                   <div className="profile-avatar-placeholder" />
                 )}
               </div>
-              <p className="profile-fullname">{profile.first_name} {profile.last_name}</p>
-              <p className="profile-username">@{profile.username}</p>
+              <p className="profile-fullname" data-testid="profile-fullname">{profile.first_name} {profile.last_name}</p>
+              <p className="profile-username" data-testid="profile-username">@{profile.username}</p>
               <div className="profile-meta">
                 <span className="profile-meta-label">{t("settings.language-label")}</span>
-                <span className="profile-meta-value">{LANG_LABELS[profile.preferred_language] ?? profile.preferred_language}</span>
+                <span className="profile-meta-value" data-testid="profile-language">{LANG_LABELS[profile.preferred_language] ?? profile.preferred_language}</span>
               </div>
             </div>
           )}
