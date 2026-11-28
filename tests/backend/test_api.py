@@ -137,6 +137,8 @@ def test_API_6_API_18_get_movie_returns_documented_fields():
     assert isinstance(movie["available_subtitles"], list) and movie["comment_count"] == 0
     # "all the relevant information previously collected" (III.4)
     assert movie["director"] and movie["producer"] and movie["main_cast"] and movie["description"]
+    # OMDb names no producer for old films: this one is Wikidata's, a person, not a studio.
+    assert movie["producer"] == "Producer Glass" and "tmdb_id" not in movie
     assert not leaks(movie)
     assert httpx.get(f"{BASE_URL}/api/movies/999999").status_code == 404
 

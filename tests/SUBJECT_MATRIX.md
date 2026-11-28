@@ -12,7 +12,7 @@ carry the requirement IDs (`test_UI_1_...` in pytest, `[UI-1]` in Playwright).
   `chromium-mobile` (390×844, touch), `firefox-desktop`, `firefox-mobile` (390×844).
   Every e2e test fails on any console error/warning or page error (ELIM-1).
 - Stack: `tests/docker-compose.test.yml`, project `hypertube-qa`, port 18080, internal
-  network with no internet. archive.org, SepiaSearch/PeerTube, OMDb, TMDb,
+  network with no internet. archive.org, SepiaSearch/PeerTube, OMDb, Wikidata,
   OpenSubtitles, 42 and GitHub OAuth are local fakes (`tests/stack/fakenet`), the
   BitTorrent tracker and seeder are local, and e-mail goes to mailpit.
 

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, Boolean, UniqueConstraint, Float
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, Boolean, UniqueConstraint, Float, Index
 from sqlalchemy.orm import declarative_base
 from datetime import datetime, timezone
 
@@ -30,7 +30,6 @@ class Movie(Base):
     year = Column(Integer, nullable=True)
     imdb_rating = Column(String(10), nullable=True)   # e.g. "8.1"
     imdb_id = Column(String(20), nullable=True, unique=True)
-    tmdb_id = Column(String(20), nullable=True)
     duration_minutes = Column(Integer, nullable=True)
     producer = Column(String, nullable=True)
     director = Column(String, nullable=True)
@@ -50,6 +49,8 @@ class Movie(Base):
     last_watched_at = Column(DateTime(timezone=True), nullable=True)
     last_accessed_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    __table_args__ = (Index("idx_movies_external_source_id", "external_source", "external_id"),)
 
 
 class Comment(Base):
@@ -80,7 +81,15 @@ class ExternalMovieCache(Base):
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
-    __table_args__ = (UniqueConstraint("source", "external_id", name="uq_external_movie_source_id"),)
+    __table_args__ = (
+        UniqueConstraint("source", "external_id", name="uq_external_movie_source_id"),
+        # The library sorts on these.
+        Index("idx_external_movie_cache_title", "title"),
+        Index("idx_external_movie_cache_year", "year"),
+        Index("idx_external_movie_cache_rating", "imdb_rating"),
+        Index("idx_external_movie_cache_downloads", "downloads"),
+        Index("idx_external_movie_cache_seeders_peers", "seeders", "peers"),
+    )
 
 
 class MovieWatchState(Base):
@@ -97,7 +106,7 @@ class MovieWatchState(Base):
 
 
 class RatingLookupCache(Base):
-    """OMDb/TMDb answers per normalised (title, year); rating NULL = not found."""
+    """OMDb answers per normalised (title, year); rating NULL = not found."""
     __tablename__ = "rating_lookup_cache"
 
     key = Column(String(300), primary_key=True)

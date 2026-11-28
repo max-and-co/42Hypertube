@@ -3,6 +3,7 @@ import base64
 import ipaddress
 import logging
 import os
+import re
 import socket
 import time
 from datetime import datetime, timezone
@@ -29,8 +30,10 @@ logger = logging.getLogger(__name__)
 TORRENT_SERVICE_URL = os.getenv("TORRENT_SERVICE_URL", "http://torrent-service:8001")
 OMDB_API_KEY = os.getenv("OMDB_API_KEY", "").strip()
 OMDB_BASE_URL = "https://www.omdbapi.com/"
-TMDB_API_KEY = os.getenv("TMDB_API_KEY", "").strip()
-TMDB_BASE_URL = "https://api.themoviedb.org/3"
+WIKIDATA_SPARQL_URL = "https://query.wikidata.org/sparql"
+# Wikimedia asks automated clients to name themselves.
+WIKIDATA_HEADERS = {"User-Agent": "Hypertube/1.0 (student project)", "Accept": "application/sparql-results+json"}
+IMDB_ID_RE = re.compile(r"tt\d{7,10}")
 
 # Sources must stay in sync with torrent-service/config.py. Both are
 # royalty-free / legally distributable, as the subject requires. "all" queries
@@ -288,92 +291,28 @@ async def _fetch_omdb_details(imdb_id: str | None, title: str | None, year: int 
         return {}
 
 
-async def _fetch_tmdb_details(imdb_id: str | None, title: str | None, year: int | None) -> dict[str, object]:
-    if not TMDB_API_KEY:
-        return {}
+async def _fetch_wikidata_producers(imdb_id: str | None) -> list[str]:
+    """The film's producers, from Wikidata by its IMDb id (free, no key).
 
+    The subject asks for the producer, and OMDb has none: its "Production"
+    is a studio, and N/A for most old films. Wikidata records producers
+    (property P162) against the IMDb id (P345) that OMDb gives us."""
+    if not imdb_id or not IMDB_ID_RE.fullmatch(imdb_id):  # the id goes into the query
+        return []
+    query = (
+        'SELECT ?producerLabel WHERE { ?film wdt:P345 "%s" . ?film wdt:P162 ?producer . '
+        'SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } } LIMIT 5' % imdb_id
+    )
     try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            tmdb_movie = None
-            if imdb_id:
-                find_resp = await client.get(
-                    f"{TMDB_BASE_URL}/find/{imdb_id}",
-                    params={"api_key": TMDB_API_KEY, "external_source": "imdb_id"},
-                )
-                find_resp.raise_for_status()
-                find_payload = find_resp.json()
-                results = find_payload.get("movie_results") if isinstance(find_payload, dict) else []
-                if isinstance(results, list) and results:
-                    tmdb_movie = results[0]
-
-            if tmdb_movie is None and title:
-                search_params = {"api_key": TMDB_API_KEY, "query": title}
-                if year:
-                    search_params["year"] = str(year)
-                search_resp = await client.get(f"{TMDB_BASE_URL}/search/movie", params=search_params)
-                search_resp.raise_for_status()
-                search_payload = search_resp.json()
-                results = search_payload.get("results") if isinstance(search_payload, dict) else []
-                # Exact title only: a fuzzy first hit would attach the wrong film's cast.
-                for candidate in results if isinstance(results, list) else []:
-                    names = {str(candidate.get("title") or "").lower(), str(candidate.get("original_title") or "").lower()}
-                    if title.lower() in names:
-                        tmdb_movie = candidate
-                        break
-
-            if not tmdb_movie:
-                return {}
-
-            tmdb_id = _as_int(tmdb_movie.get("id"))
-            if not tmdb_id:
-                return {}
-
-            details_resp = await client.get(f"{TMDB_BASE_URL}/movie/{tmdb_id}", params={"api_key": TMDB_API_KEY})
-            details_resp.raise_for_status()
-            details = details_resp.json()
-
-            credits_resp = await client.get(f"{TMDB_BASE_URL}/movie/{tmdb_id}/credits", params={"api_key": TMDB_API_KEY})
-            credits_resp.raise_for_status()
-            credits = credits_resp.json()
-
-            crew = credits.get("crew") if isinstance(credits, dict) else []
-            cast = credits.get("cast") if isinstance(credits, dict) else []
-            director = None
-            producer = None
-            if isinstance(crew, list):
-                for item in crew:
-                    if not isinstance(item, dict):
-                        continue
-                    job = str(item.get("job") or "")
-                    if not director and job.lower() == "director":
-                        director = item.get("name")
-                    if not producer and job.lower() == "producer":
-                        producer = item.get("name")
-
-            main_cast: list[str] = []
-            if isinstance(cast, list):
-                main_cast = [str(item.get("name") or "").strip() for item in cast[:8] if str(item.get("name") or "").strip()]
-
-            genres = details.get("genres") if isinstance(details, dict) else []
-            genre_names = [str(g.get("name") or "").strip() for g in genres if isinstance(g, dict) and str(g.get("name") or "").strip()]
-
-            poster_path = details.get("poster_path") if isinstance(details, dict) else None
-            cover_image = f"https://image.tmdb.org/t/p/w780{poster_path}" if poster_path else None
-
-            return {
-                "tmdb_id": str(tmdb_id),
-                "imdb_rating_fallback": _as_float(details.get("vote_average")) if isinstance(details, dict) else None,
-                "description": details.get("overview") if isinstance(details, dict) else None,
-                "duration_minutes": _as_int(details.get("runtime") if isinstance(details, dict) else None),
-                "producer": producer,
-                "director": director,
-                "main_cast": main_cast,
-                "cover_image": cover_image,
-                "genres": genre_names,
-                "original_language": details.get("original_language") if isinstance(details, dict) else None,
-            }
+        async with httpx.AsyncClient(timeout=8.0, headers=WIKIDATA_HEADERS) as client:
+            response = await client.get(WIKIDATA_SPARQL_URL, params={"query": query, "format": "json"})
+            response.raise_for_status()
+            rows = response.json()["results"]["bindings"]
+        names = [str(row["producerLabel"]["value"]).strip() for row in rows if row.get("producerLabel")]
+        # An entity with no English label comes back as its id ("Q12345").
+        return list(dict.fromkeys(name for name in names if name and not re.fullmatch(r"Q\d+", name)))
     except Exception:
-        return {}
+        return []
 
 
 # ── Discover (library search) ─────────────────────────────────────────────────
@@ -545,7 +484,7 @@ async def discover_movies(
             }
         )
 
-    # Subject III.2.2: IMDb rating (OMDb / TMDb) on every thumbnail when available.
+    # Subject III.2.2: IMDb rating (from OMDb) on every thumbnail when available.
     ratings = await ratings_for(db, [(str(i["title"]), i["year"]) for i in items])  # type: ignore[misc]
     for item in items:
         imdb_id, rating = rating_of(ratings, str(item["title"]), item["year"])  # type: ignore[arg-type]
@@ -699,7 +638,6 @@ async def get_movie(movie_id: int, db: AsyncSession = Depends(get_db)):
         "year": movie.year,
         "imdb_rating": movie.imdb_rating,
         "imdb_id": movie.imdb_id,
-        "tmdb_id": movie.tmdb_id,
         "duration_minutes": movie.duration_minutes,
         "length": movie.duration_minutes,  # minutes; the name the subject's API uses
         "available_subtitles": _split_csv(movie.subtitle_languages or movie.available_subtitles),
@@ -741,7 +679,7 @@ async def ingest_external_movie(request: Request, db: AsyncSession = Depends(get
     """
     Canonicalize an external movie into a local `movies` row so watch/comments
     APIs can always target a stable local movie id. The body only names the
-    film; every displayed field comes from the source and OMDb/TMDb.
+    film; every displayed field comes from the source, OMDb and Wikidata.
 
     Only the film page calls this: an unknown or refused film is an expected
     answer (a stale link), so it is a 200 {"ok": false} like any form refusal.
@@ -767,23 +705,21 @@ async def ingest_external_movie(request: Request, db: AsyncSession = Depends(get
     lookup_title, lookup_year = normalize_title(source_title, source_year)
 
     omdb = await _fetch_omdb_details(imdb_id=None, title=lookup_title, year=lookup_year)
-    tmdb = await _fetch_tmdb_details(imdb_id=_str_or_none(omdb.get("imdb_id")), title=lookup_title, year=lookup_year)
+    producers = await _fetch_wikidata_producers(_str_or_none(omdb.get("imdb_id")))
 
     merged_year = source_year or _as_int(omdb.get("year"))
     merged_rating = _as_float(omdb.get("imdb_rating"))
-    if merged_rating is None:
-        merged_rating = _as_float(tmdb.get("imdb_rating_fallback"))
     merged_imdb_id = _str_or_none(omdb.get("imdb_id"))
-    merged_tmdb_id = _str_or_none(tmdb.get("tmdb_id"))
-    merged_duration = _as_int(details.get("duration_minutes")) or _as_int(tmdb.get("duration_minutes")) or _as_int(omdb.get("duration_minutes"))
-    merged_description = _str_or_none(tmdb.get("description")) or _str_or_none(omdb.get("description")) or _str_or_none(details.get("description"))
+    merged_duration = _as_int(details.get("duration_minutes")) or _as_int(omdb.get("duration_minutes"))
+    merged_description = _str_or_none(omdb.get("description")) or _str_or_none(details.get("description"))
     source_thumb = _str_or_none(details.get("thumbnail"))
-    merged_cover = _str_or_none(tmdb.get("cover_image")) or _str_or_none(omdb.get("cover_image")) or source_thumb
-    merged_genres = _str_list(details.get("genres")) or _str_list(tmdb.get("genres")) or _str_list(omdb.get("genres"))
-    merged_producer = _str_or_none(tmdb.get("producer")) or _str_or_none(omdb.get("producer"))
-    merged_director = _str_or_none(tmdb.get("director")) or _str_or_none(omdb.get("director"))
-    merged_cast = _str_list(tmdb.get("main_cast")) or _str_list(omdb.get("main_cast"))
-    merged_language = _str_or_none(details.get("original_language")) or _str_or_none(tmdb.get("original_language")) or _str_or_none(omdb.get("original_language"))
+    merged_cover = _str_or_none(omdb.get("cover_image")) or source_thumb
+    merged_genres = _str_list(details.get("genres")) or _str_list(omdb.get("genres"))
+    # People first; OMDb's studio only when Wikidata names no one.
+    merged_producer = ", ".join(producers[:3]) or _str_or_none(omdb.get("producer"))
+    merged_director = _str_or_none(omdb.get("director"))
+    merged_cast = _str_list(omdb.get("main_cast"))
+    merged_language = _str_or_none(details.get("original_language")) or _str_or_none(omdb.get("original_language"))
 
     # `movies.imdb_id` is globally unique. If this external pair is new but imdb_id
     # already exists on another row, keep this row without the imdb id.
@@ -802,7 +738,6 @@ async def ingest_external_movie(request: Request, db: AsyncSession = Depends(get
     if merged_rating is not None:
         movie.imdb_rating = str(merged_rating)
     movie.imdb_id = merged_imdb_id or movie.imdb_id
-    movie.tmdb_id = merged_tmdb_id or movie.tmdb_id
     movie.duration_minutes = merged_duration if merged_duration is not None else movie.duration_minutes
     movie.thumbnail = source_thumb or movie.thumbnail
     movie.cover_image = merged_cover or movie.cover_image

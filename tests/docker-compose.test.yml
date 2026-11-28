@@ -45,7 +45,7 @@ services:
       - ./tests/.env.test
     networks: [qa]
 
-  # archive.org, SepiaSearch + trusted PeerTube instances, OMDb, TMDb,
+  # archive.org, SepiaSearch + trusted PeerTube instances, OMDb, Wikidata,
   # OpenSubtitles, 42 intra and GitHub OAuth, BitTorrent tracker + seeder.
   fakenet:
     build: ./tests/stack/fakenet
@@ -62,7 +62,7 @@ services:
           - videos.domainepublic.net
           - fedi.video
           - www.omdbapi.com
-          - api.themoviedb.org
+          - query.wikidata.org
           - api.opensubtitles.com
           - api.intra.42.fr
           - github.com

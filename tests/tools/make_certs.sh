@@ -15,6 +15,6 @@ sign() { # name, comma-separated DNS names
     -extfile "$name.ext" -out "$name.crt" >/dev/null 2>&1
   rm -f "$name.csr" "$name.ext"
 }
-sign fakenet "archive.org,sepiasearch.org,videos.domainepublic.net,fedi.video,www.omdbapi.com,api.themoviedb.org,image.tmdb.org,api.opensubtitles.com,api.intra.42.fr,github.com,api.github.com"
+sign fakenet "archive.org,sepiasearch.org,videos.domainepublic.net,fedi.video,www.omdbapi.com,query.wikidata.org,m.media-amazon.com,api.opensubtitles.com,api.intra.42.fr,github.com,api.github.com"
 sign mailpit "mailpit"
 chmod 644 ./*.key ./*.crt

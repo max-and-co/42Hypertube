@@ -1,8 +1,8 @@
 """IMDb ratings for search results (subject III.2.2: each thumbnail shows its
-IMDb rating, from OMDb or TMDb, when available).
+IMDb rating, from OMDb, when available).
 
 Search sources (archive.org, PeerTube) carry no rating, so each result title is
-looked up on OMDb, then TMDb as a fallback. Answers - including "not found" -
+looked up on OMDb. Answers - including "not found" -
 are cached in the rating_lookup_cache table, so a title costs one API call per
 week at most and the free OMDb quota is not burnt by infinite scroll.
 """
@@ -22,9 +22,7 @@ from models import RatingLookupCache
 logger = logging.getLogger(__name__)
 
 OMDB_API_KEY = os.getenv("OMDB_API_KEY", "").strip()
-TMDB_API_KEY = os.getenv("TMDB_API_KEY", "").strip()
 OMDB_BASE_URL = "https://www.omdbapi.com/"
-TMDB_BASE_URL = "https://api.themoviedb.org/3"
 
 LOOKUP_CONCURRENCY = 8
 LOOKUP_TIMEOUT_SECONDS = 4.0
@@ -32,7 +30,6 @@ LOOKUP_TIMEOUT_SECONDS = 4.0
 # lookups are simply retried on the next request.
 PAGE_BUDGET_SECONDS = 6.0
 NOT_FOUND_TTL = timedelta(days=7)
-TMDB_MIN_VOTES = 20
 
 _NOISE = re.compile(
     r"\b(full movie|full film|feature film|public domain|hd|720p|1080p|4k|restored|remastered|colorized)\b",
@@ -89,43 +86,18 @@ async def _omdb(client: httpx.AsyncClient, title: str, year: int | None) -> tupl
     return payload.get("imdbID"), rating
 
 
-async def _tmdb(client: httpx.AsyncClient, title: str, year: int | None) -> tuple[str | None, float | None] | None:
-    if not TMDB_API_KEY:
-        return None
-    params = {"api_key": TMDB_API_KEY, "query": title}
-    if year:
-        params["year"] = str(year)
-    response = await client.get(f"{TMDB_BASE_URL}/search/movie", params=params)
-    response.raise_for_status()
-    for result in response.json().get("results") or []:
-        # Only an exact title match with enough votes: a fuzzy search on a
-        # random clip title would otherwise attach some unrelated film's grade.
-        names = {str(result.get("title") or "").lower(), str(result.get("original_title") or "").lower()}
-        if title.lower() in names and int(result.get("vote_count") or 0) >= TMDB_MIN_VOTES:
-            return None, _as_float(result.get("vote_average"))
-    return None
-
-
 async def _lookup_one(client: httpx.AsyncClient, gate: asyncio.Semaphore, title: str, year: int | None):
-    failed = False
     async with gate:
-        for provider in (_omdb, _tmdb):
-            try:
-                found = await asyncio.wait_for(provider(client, title, year), LOOKUP_TIMEOUT_SECONDS)
-            except (httpx.HTTPError, asyncio.TimeoutError, ValueError):
-                failed = True
-                continue
-            if found is not None:
-                return found
-    if failed:
-        # A provider was unreachable: raise so no false "not found" is cached.
-        raise RuntimeError(f"rating lookup failed for {title!r}")
-    return None
+        try:
+            return await asyncio.wait_for(_omdb(client, title, year), LOOKUP_TIMEOUT_SECONDS)
+        except (httpx.HTTPError, asyncio.TimeoutError, ValueError) as exc:
+            # OMDb was unreachable: raise so no false "not found" is cached.
+            raise RuntimeError(f"rating lookup failed for {title!r}") from exc
 
 
 async def ratings_for(db: AsyncSession, items: list[tuple[str, int | None]]) -> dict[str, tuple[str | None, float | None]]:
     """Map cache_key -> (imdb_id, rating) for every (title, year) that has one."""
-    if not OMDB_API_KEY and not TMDB_API_KEY:
+    if not OMDB_API_KEY:
         return {}
 
     wanted: dict[str, tuple[str, int | None]] = {}

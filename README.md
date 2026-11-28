@@ -12,7 +12,7 @@ download. 42 school project, see `hypertube.subject.pdf`.
    ```
    - `FT_CLIENT_*`, `GITHUB_CLIENT_*`: OAuth apps (42 intra, GitHub).
    - `SMTP_*`: password-reset e-mails. Left empty, the reset link is printed in the user-service logs.
-   - `OMDB_API_KEY` and/or `TMDB_API_KEY`: IMDb ratings, cast and summaries. Without them, films show no rating.
+   - `OMDB_API_KEY`: IMDb ratings, cast and summaries. Without it, films show no rating. Producers come from Wikidata, which needs no key.
    - `OPENSUBTITLES_API_KEY` (optional): extra English / preferred-language subtitles.
    - `JWT_SECRET_KEY`: any long random string.
 2. Start everything:

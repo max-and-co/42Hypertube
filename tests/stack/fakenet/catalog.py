@@ -1,7 +1,7 @@
 """Fixed fixture catalogue served by the fake upstreams.
 
 Everything here is invented: titles, people, numbers. The QA stack never
-reaches the real archive.org / PeerTube / OMDb / TMDb, so every test result
+reaches the real archive.org / PeerTube / OMDb / Wikidata, so every test result
 depends only on this file.
 """
 
@@ -130,7 +130,7 @@ for host, uuid, name, views, duration, (cat_id, cat_label), licence, published i
         "language": {"id": "en", "label": "English"}, "nsfw": False,
     })
 
-# ── OMDb / TMDb ───────────────────────────────────────────────────────────────
+# ── OMDb / Wikidata ───────────────────────────────────────────────────────────────
 # Ratings for every in-scope archive film except two (rating not available).
 UNRATED_TITLES = {"Bellwether", "Animated Acorns"}
 
@@ -152,16 +152,22 @@ def omdb_record(title: str) -> dict | None:
         "Genre": ", ".join(doc.get("subject") or []), "Director": f"Director {doc['title'].split()[0]}",
         "Writer": "QA Writer", "Actors": f"Actor {doc['title'].split()[-1]}, Actress One, Supporting Two",
         "Plot": f"Summary of {doc['title']}.", "Language": "English", "Country": "USA",
-        "Poster": f"https://image.tmdb.org/t/p/w300/{doc['identifier']}.jpg",
+        "Poster": f"https://m.media-amazon.com/images/M/{doc['identifier']}.jpg",
         "imdbRating": f"{rating}", "imdbVotes": "1,234", "imdbID": imdb_id, "Type": "movie",
-        "Production": f"Producer {doc['title'].split()[0]} Studios", "Response": "True",
+        # Like the real OMDb for old films: no producer. Wikidata has it.
+        "Production": "N/A", "Response": "True",
     }
 
 
-def tmdb_by_imdb(imdb_id: str) -> dict | None:
+def omdb_by_imdb(imdb_id: str) -> dict | None:
     for doc in ARCHIVE_DOCS:
         record = omdb_record(doc["title"])
         if record and record["imdbID"] == imdb_id:
-            n = int(imdb_id[2:]) - 9000000
-            return {"id": 700000 + n, "title": doc["title"], "record": record}
+            return record
     return None
+
+
+def wikidata_producers(imdb_id: str) -> list[str]:
+    """Producers Wikidata records for the film with this IMDb id."""
+    record = omdb_by_imdb(imdb_id)
+    return [f"Producer {record['Title'].split()[0]}"] if record else []

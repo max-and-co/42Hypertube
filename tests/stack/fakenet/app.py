@@ -1,7 +1,7 @@
 """fakenet: every upstream the app talks to, served locally.
 
 The QA compose network gives this container the real hostnames as aliases
-(archive.org, sepiasearch.org, the trusted PeerTube instances, OMDb, TMDb,
+(archive.org, sepiasearch.org, the trusted PeerTube instances, OMDb, Wikidata,
 OpenSubtitles, 42 intra, GitHub) and a test CA the app trusts, so the app's
 own code paths run unchanged. It also runs the BitTorrent tracker and a
 libtorrent seeder for the fixture films.
@@ -24,7 +24,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from catalog import ARCHIVE_DOCS, FIXTURE_ITEMS, PEERTUBE_VIDEOS, omdb_record, tmdb_by_imdb
+from catalog import ARCHIVE_DOCS, FIXTURE_ITEMS, PEERTUBE_VIDEOS, omdb_by_imdb, omdb_record, wikidata_producers
 
 ITEMS = Path("/fixtures/items")
 TORRENTS = Path("/fixtures/torrents")
@@ -35,7 +35,6 @@ FT_CLIENT_SECRET = os.getenv("FT_CLIENT_SECRET", "")
 GH_CLIENT_ID = os.getenv("GITHUB_CLIENT_ID", "")
 GH_CLIENT_SECRET = os.getenv("GITHUB_CLIENT_SECRET", "")
 OMDB_KEY = os.getenv("OMDB_API_KEY", "")
-TMDB_KEY = os.getenv("TMDB_API_KEY", "")
 OPENSUB_KEY = os.getenv("OPENSUBTITLES_API_KEY", "")
 
 FT_USER = {"id": 424242, "login": "qa_ft_user", "email": "qa.ft.user@student.42.fr",
@@ -205,7 +204,7 @@ async def peertube_captions(request: Request):
     return j({"total": 0, "data": []})
 
 
-# ── OMDb / TMDb / OpenSubtitles ───────────────────────────────────────────────
+# ── OMDb / Wikidata / OpenSubtitles ───────────────────────────────────────────────
 
 async def omdb(request: Request):
     if request.query_params.get("apikey") != OMDB_KEY:
@@ -218,35 +217,16 @@ async def omdb(request: Request):
         if record and year and record["Year"] != year:
             record = None
     elif imdb_id:
-        found = tmdb_by_imdb(imdb_id)
-        record = found["record"] if found else None
+        record = omdb_by_imdb(imdb_id)
     return j(record or {"Response": "False", "Error": "Movie not found!"})
 
 
-async def tmdb(request: Request):
-    if request.query_params.get("api_key") != TMDB_KEY:
-        return j({"status_message": "Invalid API key"}, 401)
-    path = request.path_params["rest"]
-    if path == "search/movie":
-        return j({"results": []})  # only exact imdb-id finds are used here
-    m = re.fullmatch(r"find/(tt\d+)", path)
-    if m:
-        found = tmdb_by_imdb(m.group(1))
-        return j({"movie_results": [{"id": found["id"], "title": found["title"]}] if found else []})
-    m = re.fullmatch(r"movie/(\d+)(/credits)?", path)
-    if m:
-        n = int(m.group(1)) - 700000
-        found = tmdb_by_imdb(f"tt{9000000 + n:07d}")
-        if not found:
-            return j({"status_message": "not found"}, 404)
-        title = found["title"]
-        if m.group(2):
-            return j({"crew": [{"job": "Director", "name": f"Director {title.split()[0]}"},
-                               {"job": "Producer", "name": f"Producer {title.split()[0]}"}],
-                      "cast": [{"name": f"Actor {title.split()[-1]}"}, {"name": "Actress One"}, {"name": "Supporting Two"}]})
-        return j({"id": found["id"], "title": title, "overview": f"Summary of {title}.", "runtime": 72,
-                  "genres": [{"name": "Drama"}], "poster_path": f"/{n}.jpg", "vote_average": 7.0, "original_language": "en"})
-    return j({"status_message": "not found"}, 404)
+async def wikidata(request: Request):
+    """SPARQL endpoint: answers the one query the app sends (producers by IMDb id)."""
+    match = re.search(r'wdt:P345 "(tt\d+)"', request.query_params.get("query") or "")
+    names = wikidata_producers(match.group(1)) if match else []
+    rows = [{"producerLabel": {"xml:lang": "en", "type": "literal", "value": name}} for name in names]
+    return j({"head": {"vars": ["producerLabel"]}, "results": {"bindings": rows}})
 
 
 async def opensubtitles(request: Request):
@@ -350,7 +330,7 @@ ROUTES = {
     "sepiasearch.org": [Route("/api/v1/search/videos", sepiasearch)],
     "peertube": [Route("/api/v1/videos/{uuid}/captions", peertube_captions), Route("/api/v1/videos/{uuid}", peertube_video)],
     "www.omdbapi.com": [Route("/", omdb)],
-    "api.themoviedb.org": [Route("/3/{rest:path}", tmdb)],
+    "query.wikidata.org": [Route("/sparql", wikidata)],
     "api.opensubtitles.com": [Route("/api/v1/{rest:path}", opensubtitles, methods=["GET", "POST"]),
                               Route("/dl/{rest:path}", opensubtitles_dl)],
     "api.intra.42.fr": [Route("/oauth/authorize", ft_authorize), Route("/oauth/token", ft_token, methods=["POST"]),

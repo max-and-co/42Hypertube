@@ -14,7 +14,7 @@ FORBIDDEN_STREAM_LIBS = ["webtorrent", "peerflix", "pulsar", "torrent-stream", "
 LEGAL_VIDEO_SOURCES = {"archive.org", "sepiasearch.org", "videos.domainepublic.net", "fedi.video",
                        "legittorrents.info", "www.legittorrents.info", "publicdomaintorrents.info"}
 # Metadata / identity / mail services: carry no video.
-NON_VIDEO_SERVICES = {"www.omdbapi.com", "api.themoviedb.org", "api.opensubtitles.com", "api.intra.42.fr",
+NON_VIDEO_SERVICES = {"www.omdbapi.com", "query.wikidata.org", "api.opensubtitles.com", "api.intra.42.fr",
                       "github.com", "api.github.com", "tracker"}
 
 

@@ -6,7 +6,6 @@ from sqlalchemy import text
 
 import errors
 from auth import engine
-from db_init import run_startup_migrations
 from models import Base
 from routers import auth, oauth, users, movies, comments
 
@@ -19,9 +18,9 @@ async def lifespan(app: FastAPI):
             print(f"Connecting to DB... ({retries} retries left)")
             async with engine.connect() as conn:
                 await conn.execute(text("SELECT 1"))
+            # The whole schema comes from models.py, on a fresh database.
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)
-                await run_startup_migrations(conn)
             print("✅ Database connected & tables created successfully.")
             break
         except Exception as e:
