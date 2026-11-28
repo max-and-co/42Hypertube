@@ -679,7 +679,7 @@ async def list_movies(db: AsyncSession = Depends(get_db)):
     return [{"id": m.id, "name": m.title} for m in result.scalars().all()]
 
 
-@router.get("/movies/{movie_id:int}")
+@router.get("/movies/{movie_id:id}")
 async def get_movie(movie_id: int, db: AsyncSession = Depends(get_db)):
     """GET /api/movies/:id — full movie info, public."""
     result = await db.execute(select(Movie).where(Movie.id == movie_id))
@@ -831,7 +831,7 @@ async def ingest_external_movie(request: Request, db: AsyncSession = Depends(get
 # ── Comments on a movie ───────────────────────────────────────────────────────
 
 
-@router.get("/movies/{movie_id:int}/comments")
+@router.get("/movies/{movie_id:id}/comments")
 async def list_comments_for_movie(
     movie_id: int,
     page: int = Query(1, ge=1),
@@ -868,7 +868,7 @@ async def list_comments_for_movie(
     ]
 
 
-@router.post("/movies/{movie_id:int}/comments", status_code=status.HTTP_201_CREATED)
+@router.post("/movies/{movie_id:id}/comments", status_code=status.HTTP_201_CREATED)
 async def create_comment_for_movie(
     movie_id: int,
     data: CommentCreate,

@@ -20,7 +20,9 @@ export function emailError(value: string): string | null {
 }
 
 export function passwordError(value: string): string | null {
-  if (value.length < 8 || value.length > 128) return "Password must be 8-128 characters";
+  if (value.length < 8 || value.length > 72) return "Password must be 8-72 characters";
+  // bcrypt's limit is 72 bytes: an accented letter or an emoji takes 2 to 4.
+  if (new TextEncoder().encode(value).length > 72) return "Password is too long: accented letters and emoji count as several characters";
   if (!/\p{L}/u.test(value) || !/\d/.test(value)) return "Password must contain at least one letter and one digit";
   return null;
 }

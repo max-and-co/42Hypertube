@@ -312,7 +312,7 @@ def _push_readahead(src: TorrentFile, prefix: int) -> None:
             src.handle.set_piece_deadline(piece, 1000 + rank * 400)
 
 
-def _contiguous_bytes(src: TorrentFile) -> int:
+def contiguous_bytes(src: TorrentFile) -> int:
     """How many bytes from the start of the file are downloaded without a gap."""
     if src.complete:
         return src.size
@@ -639,7 +639,9 @@ async def _convert_live(session_id: str, movie_id: int, src: TorrentFile, final_
         movie_dir = next(parent for parent in final_path.parents if parent.parent == MEDIA_ROOT)
         _write_marker(movie_dir, final_path, converted=True)
         await update_movie_state(movie_id, video_path=str(final_path))
-        await _set(session_id, status="complete")
+        # From now on the session serves the regular mp4, which seeks anywhere.
+        runtime_state.SOURCES[session_id] = TorrentFile(path=final_path, size=final_path.stat().st_size, complete=True)
+        await _set(session_id, status="complete", mode="direct")
     else:
         tmp.unlink(missing_ok=True)
 
@@ -771,7 +773,7 @@ async def _download(session_id: str, movie: dict[str, Any], target_dir: Path, pr
 
             if src is not None:
                 wanted = int(getattr(status, "total_wanted", 0) or 0)
-                prefix = _contiguous_bytes(src)
+                prefix = contiguous_bytes(src)
                 _push_readahead(src, prefix)
                 await _set(
                     session_id,

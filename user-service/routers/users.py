@@ -263,7 +263,7 @@ def _api_user(user: User, requester_id: int) -> dict:
     return payload
 
 
-@router.get("/{user_id:int}")
+@router.get("/{user_id:id}")
 async def get_user_by_id(
     user_id: int,
     current_id: int = Depends(get_current_user_id),
@@ -277,7 +277,7 @@ async def get_user_by_id(
     return _api_user(user, current_id)
 
 
-@router.patch("/{user_id:int}")
+@router.patch("/{user_id:id}")
 async def update_user_by_id(
     user_id: int,
     data: UserUpdateById,

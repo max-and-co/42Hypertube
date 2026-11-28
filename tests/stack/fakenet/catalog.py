@@ -51,6 +51,11 @@ FIXTURE_ITEMS = {
     "qa-stream-firefox-desktop": {"title": "Signal Reel Delta", "kind": "webm", "rate": 160_000},
     "qa-stream-firefox-mobile": {"title": "Signal Reel Echo", "kind": "webm", "rate": 160_000},
     "qa-mkv-reel": {"title": "Matroska Reel", "kind": "mkv", "rate": 100_000},
+    # Converted while downloading, so read front to back: the seek test, one per browser project.
+    "qa-seek-chromium-desktop": {"title": "Seek Reel Bravo", "kind": "mkv", "rate": 100_000},
+    "qa-seek-chromium-mobile": {"title": "Seek Reel Charlie", "kind": "mkv", "rate": 100_000},
+    "qa-seek-firefox-desktop": {"title": "Seek Reel Delta", "kind": "mkv", "rate": 100_000},
+    "qa-seek-firefox-mobile": {"title": "Seek Reel Echo", "kind": "mkv", "rate": 100_000},
     "qa-busy-reel": {"title": "Signal Reel Foxtrot", "kind": "webm", "rate": 160_000},
     "qa-subs-reel": {"title": "Subtitle Reel", "kind": "webm", "rate": 0},
     "qa-keep-reel": {"title": "Keeper Reel", "kind": "webm", "rate": 0},

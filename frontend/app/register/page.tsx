@@ -100,14 +100,14 @@ export default function Register() {
         <div className="field">
           <label htmlFor="reg-password">{t("register.password")}</label>
           <input id="reg-password" data-testid="register-password" type="password" className="input" aria-describedby="reg-password-hint"
-            value={password} onChange={(e) => setPassword(e.target.value)} maxLength={128} autoComplete="new-password" required />
+            value={password} onChange={(e) => setPassword(e.target.value)} maxLength={72} autoComplete="new-password" required />
           <p className="hint" id="reg-password-hint">{t("register.password-hint")}</p>
         </div>
 
         <div className="field">
           <label htmlFor="reg-confirm">{t("register.confirm")}</label>
           <input id="reg-confirm" data-testid="register-confirm" type="password" className="input"
-            value={confirm} onChange={(e) => setConfirm(e.target.value)} maxLength={128} autoComplete="new-password" required />
+            value={confirm} onChange={(e) => setConfirm(e.target.value)} maxLength={72} autoComplete="new-password" required />
         </div>
 
         <div className="field">

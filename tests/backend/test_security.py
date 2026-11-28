@@ -1,5 +1,6 @@
 """II / V.1 security: SQL injection, HTML/JS injection, uploads."""
 import io
+import json
 
 import httpx
 import pytest
@@ -167,3 +168,61 @@ def test_GEN_11_security_headers_and_cookie_flags():
     login = client().post("/api/auth/login", json={"identifier": u.username, "password": u.password})
     cookie = login.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=lax" in cookie
+
+
+# ── Hostile input never reaches a 500 ─────────────────────────────────────────
+# Found by fuzzing every route: ids past Postgres' INTEGER range, a NUL byte
+# (Postgres refuses it in text) and a lone surrogate (valid JSON, not UTF-8)
+# each made a 500. A 500 is an error on the server: it must be a refusal.
+
+NUL, SURROGATE = "ab\u0000cd", "\ud800"
+HUGE_IDS = ["2147483648", "99999999999999999999"]
+
+
+def no_server_error(response: httpx.Response) -> httpx.Response:
+    assert response.status_code < 500, f"{response.request.method} {response.request.url} -> {response.status_code}"
+    return response
+
+
+@pytest.mark.parametrize("huge", HUGE_IDS)
+def test_GEN_10_ELIM_3_ids_past_the_database_range_are_unknown_not_errors(huge, user):
+    api = user.bearer()
+    for method, path, body in [
+        ("GET", f"/api/users/{huge}", None), ("PATCH", f"/api/users/{huge}", {"username": "zz"}),
+        ("GET", f"/api/movies/{huge}", None), ("GET", f"/api/movies/{huge}/comments", None),
+        ("POST", f"/api/movies/{huge}/comments", {"comment": "hi"}),
+        ("GET", f"/api/comments/{huge}", None), ("PATCH", f"/api/comments/{huge}", {"comment": "x"}),
+        ("DELETE", f"/api/comments/{huge}", None),
+    ]:
+        assert no_server_error(api.request(method, path, json=body)).status_code == 404
+    for movie_id in (2**31, 2**63, 10**30):
+        r = no_server_error(api.post("/api/comments", json={"comment": "hi", "movie_id": movie_id}))
+        assert r.status_code == 422
+
+
+def raw_json(obj) -> dict:
+    """The body as an attacker sends it: json.dumps escapes a lone surrogate
+    as \\ud800, which httpx's own json= cannot encode at all."""
+    return {"content": json.dumps(obj), "headers": {"Content-Type": "application/json"}}
+
+
+@pytest.mark.parametrize("bad", [NUL, SURROGATE], ids=["nul", "surrogate"])
+def test_GEN_10_ELIM_6_text_postgres_cannot_store_is_refused(bad, user):
+    movie_id = ingest(user.http, "aurora-harbor-1931")
+    api = user.bearer()
+    login = no_server_error(client().post("/api/auth/login", **raw_json({"identifier": bad, "password": PASSWORD})))
+    assert login.json()["ok"] is False
+    token = no_server_error(httpx.post(f"{BASE_URL}/api/oauth/token", **raw_json({"client_id": bad, "client_secret": PASSWORD})))
+    assert token.status_code == 401
+    for field in ("username", "email", "password", "profile_picture"):
+        assert no_server_error(api.patch(f"/api/users/{user.id}", **raw_json({field: bad}))).status_code in (400, 422)
+    assert no_server_error(api.post("/api/comments", **raw_json({"comment": bad, "movie_id": movie_id}))).status_code in (400, 422)
+    assert no_server_error(api.post(f"/api/movies/{movie_id}/comments", **raw_json({"comment": bad}))).status_code in (400, 422)
+    mine = api.post("/api/comments", json={"comment": "clean", "movie_id": movie_id}).json()
+    assert no_server_error(api.patch(f"/api/comments/{mine['id']}", **raw_json({"comment": bad}))).status_code in (400, 422)
+    assert api.get(f"/api/comments/{mine['id']}").json()["comment"] == "clean"
+    for body in ({"watched": bad}, {"source": bad, "external_id": "x"}, {"source": "archive", "external_id": bad}):
+        no_server_error(user.http.post("/api/movies/aurora-harbor-1931/watched-toggle", **raw_json(body)))
+        no_server_error(user.http.post("/api/torrent/sessions", **raw_json(body)))
+    # Nothing of it was stored.
+    assert db_one("SELECT count(*) FROM comments WHERE author_id = %s AND content <> 'clean'", user.id)[0] == 0

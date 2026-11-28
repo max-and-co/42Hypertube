@@ -15,7 +15,7 @@ from auth import (
     GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_REDIRECT_URI,
 )
 from models import User
-from schemas import USERNAME_RE
+from schemas import USERNAME_RE, is_clean_text
 
 router = APIRouter()
 
@@ -130,6 +130,14 @@ async def oauth_token(request: Request, db: AsyncSession = Depends(get_db)):
         client_secret = str(body.get("client_secret") or "")[:128]
     except ValueError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Malformed request body")
+
+    # Text Postgres cannot store (a NUL byte) matches no account.
+    if not is_clean_text(client_id) or not is_clean_text(client_secret):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid client credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     if not client_id or not client_secret:
         raise HTTPException(

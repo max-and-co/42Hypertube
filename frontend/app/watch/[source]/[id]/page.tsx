@@ -242,7 +242,7 @@ export default function WatchPage() {
           <>
             <section className="watch__stage" aria-label={t("watch.player")}>
               {streamSrc ? (
-                <Player src={streamSrc} knownDuration={session?.duration ?? undefined} tracks={tracks} defaultTrackUrl={defaultTrackUrl} videoRef={keepVideo} />
+                <Player src={streamSrc} knownDuration={session?.duration ?? undefined} tracks={tracks} defaultTrackUrl={defaultTrackUrl} videoRef={keepVideo} downloading={session?.status !== "complete"} />
               ) : (
                 <div className="watch__wait" data-testid="stream-status" data-status={session?.status ?? "queued"}>
                   {session?.status === "error" ? (

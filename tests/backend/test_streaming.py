@@ -144,7 +144,28 @@ def test_VID_20_VID_21_mkv_is_converted_on_the_fly_to_a_browser_format():
     assert not head.startswith(b"\x1a\x45\xdf\xa3")
     assert b"avc1" in head and b"mp4a" in head  # H.264 video + AAC audio
     assert ready["status"] == "ready" and ready["progress"] < 1.0, "converted while still downloading"
+
+    # Read front to back, it cannot be seeked (Chrome snaps every jump to 0:00).
+    # For a jump, the player asks for what has arrived as a seekable file.
+    jump = viewer.http.get(ready["stream_url"] + "?seekable=1", headers={"Range": "bytes=0-"})
+    assert jump.status_code == 206 and jump.headers["accept-ranges"] == "bytes"
+    total = int(jump.headers["content-range"].rsplit("/", 1)[1])
+    assert jump.headers["content-range"] == f"bytes 0-{total - 1}/{total}" and len(jump.content) == total
+    assert jump.content[4:8] == b"ftyp" and b"moov" in jump.content[:4096]
+    boxes, position = [], 0  # it ends on a whole fragment, so it plays to its end
+    while position < total:
+        boxes.append(jump.content[position + 4:position + 8])
+        position += int.from_bytes(jump.content[position:position + 4], "big")
+    assert position == total and boxes[-1] != b"moof", boxes[-3:]
+    tail = viewer.http.get(ready["stream_url"] + "?seekable=2", headers={"Range": f"bytes={total - 100}-"})
+    assert tail.status_code == 206 and tail.content == jump.content[-100:]
+
     done = wait_session(viewer.http, session["session_id"], lambda s: s["status"] == "complete", timeout=180)
+    # Once remuxed, the session serves the regular mp4: it seeks anywhere, no reload needed.
+    assert done["mode"] == "direct"
+    end = viewer.http.get(done["stream_url"], headers={"Range": "bytes=-1000"})
+    kept = (MEDIA / "archive-qa-mkv-reel" / json.loads((MEDIA / "archive-qa-mkv-reel/.complete.json").read_text())["video"]).read_bytes()
+    assert end.status_code == 206 and end.headers["accept-ranges"] == "bytes" and end.content == kept[-1000:]
     marker = json.loads((MEDIA / "archive-qa-mkv-reel/.complete.json").read_text())
     assert marker["converted"] is True and marker["video"].endswith(".mp4")
     assert (MEDIA / "archive-qa-mkv-reel" / marker["video"]).read_bytes()[4:8] == b"ftyp"

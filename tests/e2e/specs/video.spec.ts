@@ -23,6 +23,41 @@ test("[INTRO-2][INTRO-3][INTRO-12][INTRO-13][VID-2][VID-13][VID-14] the player s
   expect(Number(await progress.getAttribute("data-progress"))).toBeLessThan(1);
 });
 
+test("[VID-2][VID-14][VID-20] a jump in a film still downloading lands where it was asked, not at 0:00", async ({ page, request }, info) => {
+  await signIn(page, await registerUser(request, "seek", info.project.name));
+  await page.goto(`/watch/archive/qa-seek-${info.project.name}`);
+  const player = page.getByTestId("video-player");
+  await expect(player).toBeVisible({ timeout: 90_000 });
+  const progress = page.getByTestId("stream-progress");
+
+  // Play past 6 s, so there is a part behind to jump back into.
+  const played = await player.evaluate(async (video: HTMLVideoElement) => {
+    video.muted = true;
+    await video.play();
+    const start = Date.now();
+    while (video.currentTime < 6 && Date.now() - start < 40_000) await new Promise((r) => setTimeout(r, 100));
+    return video.currentTime;
+  });
+  expect(played).toBeGreaterThanOrEqual(6);
+  await expect(progress).toBeVisible(); // still downloading
+
+  await page.getByTestId("video-seek").fill("3");
+  const landed = await player.evaluate(async (video: HTMLVideoElement) => {
+    const start = Date.now();
+    // Settled: metadata loaded at the new place and playing on from there.
+    while (Date.now() - start < 20_000) {
+      if (video.readyState >= 2 && !video.seeking && video.currentTime >= 2.5 && !video.paused) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+    return { time: video.currentTime, paused: video.paused, error: video.error?.code ?? null };
+  });
+  expect(landed.error).toBeNull();
+  expect(landed.time).toBeGreaterThanOrEqual(2.5); // not snapped back to 0:00
+  expect(landed.time).toBeLessThan(6);
+  expect(landed.paused).toBe(false);
+});
+
 test("[VID-3][VID-4][VID-5][VID-6][VID-7][VID-8][VID-9][VID-10] the film page shows summary, cast, year, length, grade and cover", async ({ page, request }, info) => {
   await signIn(page, await registerUser(request, "info", info.project.name));
   await page.goto("/watch/archive/qa-subs-reel");

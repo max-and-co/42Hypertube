@@ -39,7 +39,7 @@ async def list_comments(_user_id: int = Depends(get_current_user_id), db: AsyncS
     ]
 
 
-@router.get("/comments/{comment_id:int}")
+@router.get("/comments/{comment_id:id}")
 async def get_comment(comment_id: int, _user_id: int = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)):
     """GET /api/comments/:id — single comment with author info (authenticated)."""
     stmt = (
@@ -62,7 +62,7 @@ async def get_comment(comment_id: int, _user_id: int = Depends(get_current_user_
     }
 
 
-@router.patch("/comments/{comment_id:int}")
+@router.patch("/comments/{comment_id:id}")
 async def update_comment(
     comment_id: int,
     data: CommentUpdate,
@@ -84,7 +84,7 @@ async def update_comment(
     return {"id": comment.id, "comment": comment.content, "content": comment.content}
 
 
-@router.delete("/comments/{comment_id:int}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/comments/{comment_id:id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_comment(comment_id: int, user_id: int = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)):
     """DELETE /api/comments/:id — delete a comment (author only)."""
     result = await db.execute(select(Comment).where(Comment.id == comment_id))

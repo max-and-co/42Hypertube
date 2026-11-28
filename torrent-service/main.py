@@ -5,11 +5,18 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
+import errors
 from auth import get_current_user_id
 from config import DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT
 from lifecycle import lifespan
 from schemas import StreamSessionCreate
-from services.media_service import build_live_response, build_streaming_response, subtitle_media_type
+from services.common import guess_media_type
+from services.media_service import (
+    build_live_response,
+    build_seekable_snapshot,
+    build_streaming_response,
+    subtitle_media_type,
+)
 from services.search_service import (
     ProviderError,
     check_archive_connectivity,
@@ -20,11 +27,13 @@ from services.search_service import (
     search_movies,
 )
 from services.session_service import (
+    contiguous_bytes,
     create_stream_session,
     get_stream_session,
     get_stream_target,
     get_subtitle_local_path,
     list_subtitles,
+    plays_front_to_back,
 )
 
 
@@ -35,6 +44,7 @@ logging.basicConfig(
 
 # No interactive docs: only the routes below answer (subject III.4).
 app = FastAPI(lifespan=lifespan, root_path="/api/torrent", docs_url=None, redoc_url=None, openapi_url=None)
+errors.install(app)
 
 
 def require_user(request: Request) -> int:
@@ -131,9 +141,16 @@ async def get_session_endpoint(session_id: str, user_id: int = Depends(require_u
 async def open_stream(session_id: str, request: Request):
     require_user(request)
     kind, target = await get_stream_target(session_id)
+    range_header = request.headers.get("range")
+    # ?seekable: the player is jumping in a film it was reading front to back.
+    seekable = "seekable" in request.query_params
     if kind == "live":
+        if seekable and target.path.exists():
+            return await build_seekable_snapshot(target.path, target.path.stat().st_size, range_header, "video/mp4")
         return build_live_response(target)
-    return await build_streaming_response(target, request.headers.get("range"))
+    if seekable and await plays_front_to_back(target):
+        return await build_seekable_snapshot(target.path, contiguous_bytes(target), range_header, guess_media_type(target.path))
+    return await build_streaming_response(target, range_header)
 
 
 @app.get("/subtitles/{session_id}")

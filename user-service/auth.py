@@ -56,13 +56,27 @@ def get_secret() -> str:
     return secret
 
 
+# bcrypt reads at most 72 bytes and, since bcrypt 5, raises ValueError past
+# that (a 500). Passwords are capped there (schemas.check_password); one typed
+# at login can be longer, and can then match no stored hash.
+MAX_PASSWORD_BYTES = 72
+
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
+    secret = plain_password.encode("utf-8")
+    if len(secret) > MAX_PASSWORD_BYTES:
+        return False
+    try:
+        return bcrypt.checkpw(secret, hashed_password.encode("utf-8"))
+    except ValueError:  # not a bcrypt hash
+        return False
 
 
 def get_password_hash(password: str) -> str:
-    salt = bcrypt.gensalt()
-    return bcrypt.hashpw(password.encode("utf-8"), salt).decode("utf-8")
+    secret = password.encode("utf-8")
+    if len(secret) > MAX_PASSWORD_BYTES:
+        raise ValueError("Password is too long")
+    return bcrypt.hashpw(secret, bcrypt.gensalt()).decode("utf-8")
 
 
 def create_access_token(data: dict) -> str:

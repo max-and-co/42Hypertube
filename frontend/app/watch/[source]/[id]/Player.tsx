@@ -17,7 +17,23 @@ type Props = {
   defaultTrackUrl?: string;
   /** Receives the <video> so the page can release it when it is left. */
   videoRef: (element: HTMLVideoElement | null) => void;
+  /** The film is still downloading or converting. */
+  downloading?: boolean;
 };
+
+// A jump the browser cannot make where it is: reopen the film there.
+type Resume = { at: number; play: boolean; subtitles: number; tries: number };
+
+function covers(ranges: TimeRanges, at: number): boolean {
+  for (let i = 0; i < ranges.length; i += 1) {
+    if (ranges.start(i) - 0.25 <= at && at <= ranges.end(i) + 0.25) return true;
+  }
+  return false;
+}
+
+function lastEnd(ranges: TimeRanges): number {
+  return ranges.length ? ranges.end(ranges.length - 1) : 0;
+}
 
 function clock(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
@@ -31,7 +47,7 @@ function clock(seconds: number): string {
 // The <video> with our own controls on a glass bar, in place of the browser's.
 // Subtitles are still the browser's own text tracks: the menu only switches
 // their mode, so what it shows is always what the film is showing.
-export default function Player({ src, knownDuration, tracks, defaultTrackUrl, videoRef }: Props) {
+export default function Player({ src, knownDuration, tracks, defaultTrackUrl, videoRef, downloading = false }: Props) {
   const { t } = useLanguage();
   const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement | null>(null);
@@ -44,10 +60,67 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
   const [idle, setIdle] = useState(false);
   const [showing, setShowing] = useState(-1);
 
+  // A film sent front to back as it downloads cannot be seeked: Chrome snaps
+  // every jump to 0:00, even once it is all there. For a jump, the player
+  // reopens it as a seekable file of what has arrived (?seekable), then goes
+  // on to the next part when it reaches its end.
+  const [reopen, setReopen] = useState(0);
+  const resume = useRef<Resume | null>(null);
+  const retryTimer = useRef<number>();
+  const stillDownloading = useRef(downloading);
+  stillDownloading.current = downloading;
+  const source = reopen ? `${src}${src.includes("?") ? "&" : "?"}seekable=${reopen}` : src;
+
   const attach = useCallback((element: HTMLVideoElement | null) => {
     video.current = element;
     videoRef(element);
   }, [videoRef]);
+
+  const reopenAt = useCallback((at: number, play: boolean, tries = 0) => {
+    const list = video.current?.textTracks;
+    const subtitles = list ? Array.from(list).findIndex((track) => track.mode === "showing") : -1;
+    resume.current = { at, play, subtitles, tries };
+    setTime(at);
+    setReopen((n) => n + 1);
+  }, []);
+
+  // The new address is in <source>: load() makes the video read it.
+  useEffect(() => {
+    if (reopen) video.current?.load();
+  }, [reopen]);
+
+  useEffect(() => () => window.clearTimeout(retryTimer.current), []);
+
+  // Another film or session: start from its own address again.
+  useEffect(() => {
+    resume.current = null;
+    window.clearTimeout(retryTimer.current);
+    setReopen(0);
+  }, [src]);
+
+  const resumeHere = (element: HTMLVideoElement) => {
+    const pending = resume.current;
+    if (!pending) return;
+    resume.current = null;
+    const end = Math.max(lastEnd(element.seekable), element.duration || 0);
+    element.currentTime = Math.min(pending.at, Math.max(end - 0.5, 0));
+    if (pending.subtitles >= 0) {
+      Array.from(element.textTracks).forEach((track, index) => {
+        track.mode = index === pending.subtitles ? "showing" : "disabled";
+      });
+    }
+    if (pending.play) element.play().catch(() => undefined);
+    // Nothing new had arrived yet: look again in a moment.
+    if (pending.at > end - 0.5 && stillDownloading.current && pending.tries < 40) {
+      window.clearTimeout(retryTimer.current);
+      retryTimer.current = window.setTimeout(() => reopenAt(pending.at, pending.play, pending.tries + 1), 3000);
+    }
+  };
+
+  const reachedEnd = (element: HTMLVideoElement) => {
+    // The end of what had arrived, not of the film: carry on from there.
+    if (reopen && stillDownloading.current) reopenAt(element.currentTime, true);
+  };
 
   // The menu follows the tracks, whoever changed them (default, menu, browser).
   useEffect(() => {
@@ -86,7 +159,7 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
 
   // While a film converts or streams front to back as it downloads, the bar
   // shows the whole film but only what has arrived can be reached: a later
-  // point is clamped to its end. A length the video reports itself, close to
+  // point lands at its end. A length the video reports itself, close to
   // the known one, wins (the two can differ by a second or so).
   const tolerance = knownDuration ? Math.max(5, knownDuration * 0.02) : 0;
   const growing = knownDuration !== undefined && knownDuration > 0 && !(Number.isFinite(reported) && reported >= knownDuration - tolerance);
@@ -95,11 +168,16 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
   const seek = (e: React.ChangeEvent<HTMLInputElement>) => {
     const element = video.current;
     if (!element) return;
-    let target = Number(e.target.value);
-    if (growing) {
-      const ranges = element.buffered;
-      const reachable = ranges.length ? ranges.end(ranges.length - 1) : 0;
-      target = Math.min(target, Math.max(reachable - 1, 0));
+    // Beyond what has arrived, the reopened film stops at its end (resumeHere).
+    const target = Number(e.target.value);
+    if (resume.current) {
+      resume.current.at = target; // still reopening: only the destination changes
+      setTime(target);
+      return;
+    }
+    if (!covers(element.seekable, target)) {
+      reopenAt(target, !element.paused);
+      return;
     }
     element.currentTime = target;
     setTime(target);
@@ -139,11 +217,13 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
         onClick={togglePlay}
         onPlay={() => { setPlaying(true); wake(); }}
         onPause={() => setPlaying(false)}
-        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        onTimeUpdate={(e) => { if (!resume.current) setTime(e.currentTarget.currentTime); }}
         onDurationChange={(e) => setReported(e.currentTarget.duration)}
+        onLoadedMetadata={(e) => resumeHere(e.currentTarget)}
+        onEnded={(e) => reachedEnd(e.currentTarget)}
         onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
       >
-        <source src={src} type="video/mp4" />
+        <source src={source} type="video/mp4" />
         {tracks.map((track) => (
           <track
             key={track.url}
@@ -177,6 +257,7 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
         <input
           type="range"
           className="player__seek"
+          data-testid="video-seek"
           min={0}
           max={seekable ? duration : 0}
           step="any"

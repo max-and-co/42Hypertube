@@ -75,7 +75,7 @@ function ResetPasswordForm() {
               aria-describedby="reset-hint"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              maxLength={128}
+              maxLength={72}
               autoComplete="new-password"
               required
               disabled={!token}
@@ -92,7 +92,7 @@ function ResetPasswordForm() {
               className="input"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
-              maxLength={128}
+              maxLength={72}
               autoComplete="new-password"
               required
               disabled={!token}

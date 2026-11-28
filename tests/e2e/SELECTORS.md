@@ -78,6 +78,7 @@ where noted.
 | `details-cover` | cover image | |
 | `details-subtitles` | list of subtitle languages | |
 | `video-player` | the `<video>` element | appears once the stream is playable. Its `<track>` children (one per subtitle file) carry `srclang`, and **exactly one** has `default` when the viewer's language differs from the film's. |
+| `video-seek` | the player's seek bar (`<input type="range">`, in seconds) | a jump the browser cannot make where it is (a film read front to back while it downloads) reopens the film there: it must land on the asked time, never 0:00. |
 | `stream-status` | placeholder shown before the stream is playable | `data-status` = session status |
 | `stream-progress` | download progress shown while playing and still downloading | `data-progress` = 0..1; absent once complete |
 | `watch-error` | page-level error message | |

@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy import text
 
+import errors
 from auth import engine
 from db_init import run_startup_migrations
 from models import Base
@@ -37,6 +38,8 @@ async def lifespan(app: FastAPI):
 
 # No interactive docs: only the documented routes answer (subject III.4).
 app = FastAPI(lifespan=lifespan, root_path="/api", docs_url=None, redoc_url=None, openapi_url=None)
+
+errors.install(app)
 
 app.include_router(auth.router)
 app.include_router(oauth.router)

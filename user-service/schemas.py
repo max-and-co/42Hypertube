@@ -15,6 +15,31 @@ NAME_RE = re.compile(r"^[^\W\d_]+(?:[ '\-][^\W\d_]+)*$")
 AVATAR_PATH_RE = re.compile(r"^/api/users/avatars/[0-9a-f-]{36}\.(png|jpg|gif|webp)$")
 
 MAX_COMMENT_LENGTH = 1000
+# Ids are Postgres INTEGER columns: a larger number is no row, not a 500.
+MAX_DB_ID = 2_147_483_647
+
+
+def is_clean_text(value: str) -> bool:
+    """False for text Postgres cannot store or UTF-8 cannot encode: a NUL
+    byte, or a lone surrogate (JSON lets a client send "\\ud800")."""
+    if "\x00" in value:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+class Form(BaseModel):
+    """Base of every request body: no field may carry such characters."""
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def v_clean_text(cls, value):
+        if isinstance(value, str) and not is_clean_text(value):
+            raise ValueError("Text contains characters that are not allowed")
+        return value
 
 
 def check_username(value: Optional[str]) -> Optional[str]:
@@ -38,8 +63,11 @@ def check_name(value: Optional[str]) -> Optional[str]:
 def check_password(value: Optional[str]) -> Optional[str]:
     if value is None:
         return value
-    if not 8 <= len(value) <= 128:
-        raise ValueError("Password must be 8-128 characters")
+    if not 8 <= len(value) <= 72:
+        raise ValueError("Password must be 8-72 characters")
+    # bcrypt's limit is 72 bytes: an accented letter or an emoji takes 2 to 4.
+    if len(value.encode("utf-8")) > 72:
+        raise ValueError("Password is too long: accented letters and emoji count as several characters")
     if not re.search(r"[^\W\d_]", value) or not re.search(r"\d", value):
         raise ValueError("Password must contain at least one letter and one digit")
     return value
@@ -71,7 +99,7 @@ def check_picture_url(value: Optional[str]) -> Optional[str]:
     return value
 
 
-class UserCreate(BaseModel):
+class UserCreate(Form):
     email: EmailStr = Field(max_length=254)
     username: str
     first_name: str
@@ -84,23 +112,23 @@ class UserCreate(BaseModel):
     v_password = field_validator("password")(check_password)
 
 
-class UserLogin(BaseModel):
+class UserLogin(Form):
     identifier: str = Field(min_length=1, max_length=254)  # username OR email
     password: str = Field(min_length=1, max_length=128)
 
 
-class ForgotPasswordRequest(BaseModel):
+class ForgotPasswordRequest(Form):
     email: EmailStr = Field(max_length=254)
 
 
-class ResetPasswordRequest(BaseModel):
+class ResetPasswordRequest(Form):
     token: str = Field(min_length=1, max_length=128)
     new_password: str
 
     v_password = field_validator("new_password")(check_password)
 
 
-class UserUpdate(BaseModel):
+class UserUpdate(Form):
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     username: Optional[str] = None
@@ -111,7 +139,7 @@ class UserUpdate(BaseModel):
     v_names = field_validator("first_name", "last_name")(check_name)
 
 
-class UserUpdateById(BaseModel):
+class UserUpdateById(Form):
     username: Optional[str] = None
     email: Optional[EmailStr] = Field(default=None, max_length=254)
     password: Optional[str] = None
@@ -122,32 +150,32 @@ class UserUpdateById(BaseModel):
     v_picture = field_validator("profile_picture")(check_picture_url)
 
 
-class ChangePasswordRequest(BaseModel):
+class ChangePasswordRequest(Form):
     current_password: str = Field(min_length=1, max_length=128)
     new_password: str
 
     v_password = field_validator("new_password")(check_password)
 
 
-class CommentCreate(BaseModel):
+class CommentCreate(Form):
     comment: str
-    movie_id: Optional[int] = Field(default=None, ge=1)  # required for POST /comments
+    movie_id: Optional[int] = Field(default=None, ge=1, le=MAX_DB_ID)  # required for POST /comments
 
     v_comment = field_validator("comment")(check_comment)
 
 
-class CommentUpdate(BaseModel):
+class CommentUpdate(Form):
     comment: Optional[str] = None
     username: Optional[str] = None  # accepted per the subject's API doc, never persisted
 
     v_comment = field_validator("comment")(check_comment)
 
 
-class WatchToggleRequest(BaseModel):
+class WatchToggleRequest(Form):
     watched: Optional[bool] = None
 
 
-class ExternalMovieIngestRequest(BaseModel):
+class ExternalMovieIngestRequest(Form):
     """Only identifies the film. Everything shown about it is fetched server side."""
     source: Literal["archive", "peertube"]
     external_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:\-]+$")
