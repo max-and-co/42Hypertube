@@ -8,6 +8,10 @@ export type SubtitleTrack = { language: string; label: string; url: string };
 
 type Props = {
   src: string;
+  /** The film's length in seconds when the video cannot know it yet: a film
+   * converted, or a fragmented mp4 read front to back, while it downloads
+   * only reports what has arrived so far. */
+  knownDuration?: number;
   tracks: SubtitleTrack[];
   /** The one track shown by default: the first in the viewer's language. */
   defaultTrackUrl?: string;
@@ -27,7 +31,7 @@ function clock(seconds: number): string {
 // The <video> with our own controls on a glass bar, in place of the browser's.
 // Subtitles are still the browser's own text tracks: the menu only switches
 // their mode, so what it shows is always what the film is showing.
-export default function Player({ src, tracks, defaultTrackUrl, videoRef }: Props) {
+export default function Player({ src, knownDuration, tracks, defaultTrackUrl, videoRef }: Props) {
   const { t } = useLanguage();
   const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement | null>(null);
@@ -35,7 +39,7 @@ export default function Player({ src, tracks, defaultTrackUrl, videoRef }: Props
 
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [reported, setReported] = useState(0);
   const [muted, setMuted] = useState(false);
   const [idle, setIdle] = useState(false);
   const [showing, setShowing] = useState(-1);
@@ -80,10 +84,25 @@ export default function Player({ src, tracks, defaultTrackUrl, videoRef }: Props
     if (video.current) video.current.muted = !video.current.muted;
   };
 
+  // While a film converts or streams front to back as it downloads, the bar
+  // shows the whole film but only what has arrived can be reached: a later
+  // point is clamped to its end. A length the video reports itself, close to
+  // the known one, wins (the two can differ by a second or so).
+  const tolerance = knownDuration ? Math.max(5, knownDuration * 0.02) : 0;
+  const growing = knownDuration !== undefined && knownDuration > 0 && !(Number.isFinite(reported) && reported >= knownDuration - tolerance);
+  const duration = growing ? knownDuration : reported;
+
   const seek = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!video.current) return;
-    video.current.currentTime = Number(e.target.value);
-    setTime(Number(e.target.value));
+    const element = video.current;
+    if (!element) return;
+    let target = Number(e.target.value);
+    if (growing) {
+      const ranges = element.buffered;
+      const reachable = ranges.length ? ranges.end(ranges.length - 1) : 0;
+      target = Math.min(target, Math.max(reachable - 1, 0));
+    }
+    element.currentTime = target;
+    setTime(target);
   };
 
   const chooseSubtitles = (value: string) => {
@@ -121,7 +140,7 @@ export default function Player({ src, tracks, defaultTrackUrl, videoRef }: Props
         onPlay={() => { setPlaying(true); wake(); }}
         onPause={() => setPlaying(false)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-        onDurationChange={(e) => setDuration(e.currentTarget.duration)}
+        onDurationChange={(e) => setReported(e.currentTarget.duration)}
         onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
       >
         <source src={src} type="video/mp4" />

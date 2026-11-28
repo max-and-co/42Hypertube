@@ -35,7 +35,7 @@ SMTP_FROM     = os.getenv("SMTP_FROM", "noreply@hypertube.com")
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
-engine = create_async_engine(DATABASE_URL)
+engine = create_async_engine(DATABASE_URL, pool_pre_ping=True)
 async_session = sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
 
 

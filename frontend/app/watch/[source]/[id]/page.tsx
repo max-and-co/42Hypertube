@@ -46,6 +46,8 @@ type StreamSession = {
   progress: number;
   error: string | null;
   stream_url: string | null;
+  /** Seconds, from the source or the converter: what the video cannot tell while it downloads. */
+  duration: number | null;
   subtitle_tracks: SubtitleTrack[];
   default_subtitle_language: string | null;
 };
@@ -240,7 +242,7 @@ export default function WatchPage() {
           <>
             <section className="watch__stage" aria-label={t("watch.player")}>
               {streamSrc ? (
-                <Player src={streamSrc} tracks={tracks} defaultTrackUrl={defaultTrackUrl} videoRef={keepVideo} />
+                <Player src={streamSrc} knownDuration={session?.duration ?? undefined} tracks={tracks} defaultTrackUrl={defaultTrackUrl} videoRef={keepVideo} />
               ) : (
                 <div className="watch__wait" data-testid="stream-status" data-status={session?.status ?? "queued"}>
                   {session?.status === "error" ? (

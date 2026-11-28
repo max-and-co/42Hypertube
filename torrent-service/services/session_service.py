@@ -148,9 +148,9 @@ async def _fetch_archive_torrent(external_id: str) -> bytes:
 MAX_TORRENT_FILE_BYTES = 4 * 1024 * 1024
 
 
-async def _fetch_peertube_torrent(external_id: str) -> tuple[bytes, str | None]:
-    """Download the .torrent of the best file up to 1080p, and that file's
-    current URL.
+async def _fetch_peertube_torrent(external_id: str) -> tuple[bytes, str | None, float | None]:
+    """Download the .torrent of the best file up to 1080p, that file's
+    current URL, and the video's length in seconds.
 
     Not the magnet: PeerTube's peers are WebTorrent (WebRTC) browsers that
     libtorrent cannot reach, and a webseed cannot serve torrent metadata, so a
@@ -194,16 +194,20 @@ async def _fetch_peertube_torrent(external_id: str) -> tuple[bytes, str | None]:
         # Torrents made before PeerTube 6 name a webseed under /static/webseed/,
         # which now answers 404: the API's fileUrl is where the file lives today.
         file_url = str(chosen.get("fileUrl") or "")
-        return torrent.content, file_url if file_url.startswith(f"https://{host}/") else None
+        duration = payload.get("duration")
+        duration = float(duration) if isinstance(duration, (int, float)) and duration > 0 else None
+        return torrent.content, file_url if file_url.startswith(f"https://{host}/") else None, duration
 
 
 async def build_torrent_params(source: str, external_id: str, target_dir: Path):
-    """The source's published .torrent, which carries the HTTP webseeds."""
+    """The source's published .torrent, which carries the HTTP webseeds, and
+    the film's length in seconds when the source states it."""
     extra_webseed: str | None = None
+    duration: float | None = None
     if source == "archive":
         data = await _fetch_archive_torrent(external_id)
     elif source == "peertube":
-        data, extra_webseed = await _fetch_peertube_torrent(external_id)
+        data, extra_webseed, duration = await _fetch_peertube_torrent(external_id)
     else:
         raise RuntimeError(f"Unsupported source '{source}'")
     torrent_path = target_dir / f"{slugify(external_id)}.torrent"
@@ -215,7 +219,7 @@ async def build_torrent_params(source: str, external_id: str, target_dir: Path):
 
     params.save_path = str(target_dir)
     params.storage_mode = lt.storage_mode_t.storage_mode_sparse
-    return params
+    return params, duration
 
 
 def _boundary_pieces(info, file_index: int) -> list[int]:
@@ -348,6 +352,45 @@ def _read(path: Path, start: int, length: int) -> bytes:
         return handle.read(length)
 
 
+_FRAGMENT_PROBE_BYTES = 64 * 1024
+
+
+def _has_movie_fragments(path: Path) -> bool:
+    """True for an mp4 whose index is spread over the file in fragments (moov
+    holding an mvex box), as PeerTube's HLS files are. Its moov is small and
+    sits at the start; a regular mp4's is large, or at the end."""
+    head = _read(path, 0, _FRAGMENT_PROBE_BYTES)
+    position = 0
+    while position + 8 <= len(head):
+        size = int.from_bytes(head[position:position + 4], "big")
+        kind = head[position + 4:position + 8]
+        if size == 1 and position + 16 <= len(head):
+            size = int.from_bytes(head[position + 8:position + 16], "big")
+        if size < 8:
+            return False
+        if kind == b"moov":
+            return position + size <= len(head) and b"mvex" in head[position:position + size]
+        position += size
+    return False
+
+
+async def plays_front_to_back(src: TorrentFile) -> bool:
+    """Whether to send a file still downloading as one front-to-back stream.
+
+    A browser opening a fragmented mp4 with range requests (Chrome's FFmpeg)
+    first jumps to every fragment header across the file to index them, and
+    each jump waits for data that is not downloaded yet: the picture stays
+    black until the download ends. Read front to back, it plays at once."""
+    if src.complete or src.path.suffix.lower() not in (".mp4", ".m4v"):
+        return False
+    if src.fragmented is None:
+        probe_end = min(src.size, _FRAGMENT_PROBE_BYTES) - 1
+        if not await wait_for_bytes(src, 0, probe_end, timeout=15):
+            return False
+        src.fragmented = await asyncio.to_thread(_has_movie_fragments, src.path)
+    return src.fragmented
+
+
 async def iter_source(src: TorrentFile, start: int, end: int):
     """Yield bytes start..end, waiting for each chunk to be downloaded."""
     position = start
@@ -472,19 +515,24 @@ async def _feed_ffmpeg(src: TorrentFile, stdin: asyncio.StreamWriter) -> None:
 
 
 async def _probe_streams(path: Path) -> dict[str, str]:
-    """{'video': codec, 'pix_fmt': ..., 'audio': codec} of the first streams,
-    read from the start of the file (the rest may not be downloaded yet)."""
+    """{'video': codec, 'pix_fmt': ..., 'audio': codec, 'duration': seconds} of
+    the first streams, read from the start of the file (the rest may not be
+    downloaded yet: an MKV states its length in its header)."""
     try:
         process = await asyncio.create_subprocess_exec(
-            "ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,pix_fmt",
+            "ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,pix_fmt:format=duration",
             "-of", "json", str(path),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
         )
         out, _ = await asyncio.wait_for(process.communicate(), timeout=20)
-        streams = json.loads(out or b"{}").get("streams") or []
+        probed = json.loads(out or b"{}")
+        streams = probed.get("streams") or []
     except (asyncio.TimeoutError, ValueError, OSError):
         return {}
     found: dict[str, str] = {}
+    duration = str((probed.get("format") or {}).get("duration") or "")
+    if duration.replace(".", "", 1).isdigit() and float(duration) > 0:
+        found["duration"] = duration
     for stream in streams:
         kind = stream.get("codec_type")
         if kind in ("video", "audio") and kind not in found:
@@ -530,6 +578,10 @@ async def _convert_live(session_id: str, movie_id: int, src: TorrentFile, final_
 
     streams = await _probe_streams(src.path)
     codec_args = _codec_args(streams)
+    # A fragmented mp4 does not say how long it will be: the browser only
+    # knows what has been converted so far. The player shows this instead.
+    if streams.get("duration"):
+        await _set(session_id, duration=round(float(streams["duration"]), 2))
     logger.info(
         "Converting %s on the fly: video %s %s, audio %s %s", src.path.name,
         streams.get("video"), "copied" if "copy" in codec_args[:2] else "-> H.264",
@@ -631,7 +683,10 @@ async def _download(session_id: str, movie: dict[str, Any], target_dir: Path, pr
     source, external_id = str(movie["external_source"]), str(movie["external_id"])
 
     prefer_mkv = source == "archive" and external_id in MKV_DEMO_ITEMS
-    params = await build_torrent_params(source, external_id, target_dir)
+    params, duration = await build_torrent_params(source, external_id, target_dir)
+    if duration:
+        # A fragmented mp4 played while it downloads cannot tell its length.
+        await _set(session_id, duration=duration)
     lt_session = lt.session()
     handle = lt_session.add_torrent(params)
     await _set(session_id, status="buffering")
@@ -832,6 +887,8 @@ def public_view(session: dict[str, Any], preferred: str) -> dict[str, Any]:
         "buffered": session.get("buffered", 0.0),
         "error": session.get("error"),
         "stream_url": session.get("stream_url"),
+        # Seconds, known before the browser can tell while a conversion runs.
+        "duration": session.get("duration"),
         "subtitle_tracks": [
             {"language": t["language"], "label": t["label"], "url": t["url"]} for t in session["subtitle_tracks"]
         ],

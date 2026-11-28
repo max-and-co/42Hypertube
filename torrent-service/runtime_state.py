@@ -16,6 +16,7 @@ class TorrentFile:
     piece_length: int = 0
     complete: bool = False    # every byte is on disk
     failed: bool = False      # the download stopped before completing
+    fragmented: bool | None = None  # an mp4 cut in fragments (None: not checked yet)
 
 
 @dataclass

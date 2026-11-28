@@ -18,7 +18,7 @@ async def lifespan(app: FastAPI):
     while retries > 0:
         try:
             print(f"Connecting to DB... ({retries} retries left)")
-            runtime_state.DB_ENGINE = create_async_engine(DATABASE_URL)
+            runtime_state.DB_ENGINE = create_async_engine(DATABASE_URL, pool_pre_ping=True)
             async with runtime_state.DB_ENGINE.connect() as conn:
                 await conn.execute(text("SELECT 1"))
             print("Database connected successfully.")

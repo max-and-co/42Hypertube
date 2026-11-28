@@ -130,6 +130,18 @@ def test_LIB_19_LIB_21_sort_by_name_and_year_both_ways(user, sort_by, direction)
     assert values == sorted(values, reverse=direction == "desc")
 
 
+
+@pytest.mark.parametrize("direction", ["asc", "desc"])
+def test_LIB_21_peertube_year_sort_uses_the_shown_year(user, direction):
+    # "Lantern Mill (1926)" was uploaded in 2024: sorting by upload date would
+    # put it among the recent films.
+    pages = all_pages(user, source="peertube", sort_by="year", sort_dir=direction)
+    movies = [m for page in pages for m in page["results"]]
+    years = [m["year"] or 0 for m in movies]
+    assert years == sorted(years, reverse=direction == "desc")
+    lantern = next(m for m in movies if m["title"] == "Lantern Mill (1926)")
+    assert lantern["year"] == 1926
+
 def test_LIB_20_sort_by_imdb_grade(user):
     data = discover(user, sort_by="imdb_rating", sort_dir="desc")
     rated = [m["imdb_rating"] for m in data["results"] if m["imdb_rating"] is not None]

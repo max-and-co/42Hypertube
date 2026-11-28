@@ -133,7 +133,7 @@ async def open_stream(session_id: str, request: Request):
     kind, target = await get_stream_target(session_id)
     if kind == "live":
         return build_live_response(target)
-    return build_streaming_response(target, request.headers.get("range"))
+    return await build_streaming_response(target, request.headers.get("range"))
 
 
 @app.get("/subtitles/{session_id}")

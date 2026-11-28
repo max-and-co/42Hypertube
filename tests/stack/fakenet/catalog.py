@@ -103,6 +103,9 @@ _PT_ROWS = [
     ("videos.domainepublic.net", "33333333-cccc-4ccc-8ccc-000000000001", "Libre Comedy Hour", 26000, 3600, (9, "Comedy"), 5, "2016-02-01"),
     ("videos.domainepublic.net", "33333333-cccc-4ccc-8ccc-000000000002", "Orchard of Commons", 12000, 1200, (2, "Films"), 7, "2014-02-01"),
     ("videos.domainepublic.net", "33333333-cccc-4ccc-8ccc-000000000003", "Velour Documentary", 8000, 900, (2, "Films"), 3, "2013-02-01"),
+    # An old film uploaded recently: its shown year (1926, from the title) is far
+    # from its upload date, so the year sort cannot rely on PeerTube's order.
+    ("videos.domainepublic.net", "33333333-cccc-4ccc-8ccc-000000000004", "Lantern Mill (1926)", 5000, 4200, (2, "Films"), 1, "2024-11-01"),
     # A talk on a trusted instance (not in the Films category): must never be shown.
     ("fedi.video", "22222222-bbbb-4bbb-8bbb-000000000009", "Harbor Keynote Talk", 30000, 2400, (15, "Science & Technology"), 2, "2023-08-01"),
     # Untrusted host / unknown licence: must never be shown.

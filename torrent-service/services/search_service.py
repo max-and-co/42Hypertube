@@ -441,6 +441,63 @@ async def _peertube_page(
     return movies, as_int(answer.get("total")) or 0
 
 
+# ── PeerTube in film-year order ───────────────────────────────────────────────
+# The year a card shows is the film's own (original date, or a year in its
+# title or description), but SepiaSearch only sorts by upload date: a 1927 film
+# uploaded last month sits among this year's uploads. Its originallyPublishedAt
+# sort does not help either, since few uploads set that date and the rest come
+# last in no order. So for the year sort each instance's whole listing (a few
+# hundred films) is read once, sorted here by the shown year, and cached.
+_PEERTUBE_FULL_PAGE = 100
+_PEERTUBE_FULL_MAX = 1000
+_PEERTUBE_YEAR_CACHE_SECONDS = 300
+_PEERTUBE_YEAR_CACHE_MAX = 64
+_PEERTUBE_YEAR_CACHE: dict[tuple, tuple[float, list[dict[str, Any]]]] = {}
+
+
+def _year_order_key(movie: dict[str, Any]) -> tuple[int, str, str]:
+    # Same year value as _merge_key, so the merge sees one ordered stream.
+    return (as_int(movie.get("year")) or 0, str(movie.get("title") or "").lower(), str(movie.get("external_id") or ""))
+
+
+async def _peertube_year_sorted(
+    client: httpx.AsyncClient, host: str, params: list[tuple[str, Any]]
+) -> list[dict[str, Any]]:
+    """Every film of one instance matching `params`, oldest year first."""
+    key = (host, tuple((name, value) for name, value in params if name != "sort"))
+    now = asyncio.get_running_loop().time()
+    cached = _PEERTUBE_YEAR_CACHE.get(key)
+    if cached and cached[0] > now:
+        return cached[1]
+
+    movies, total = await _peertube_page(client, host, params, 0, _PEERTUBE_FULL_PAGE)
+    if movies:
+        rest = range(_PEERTUBE_FULL_PAGE, min(total, _PEERTUBE_FULL_MAX), _PEERTUBE_FULL_PAGE)
+        for part, _ in await asyncio.gather(*(_peertube_page(client, host, params, start, _PEERTUBE_FULL_PAGE) for start in rest)):
+            movies.extend(part)
+    # Pages read separately can overlap if the index changed in between.
+    unique = {movie["external_id"]: movie for movie in movies}
+    ordered = sorted(unique.values(), key=_year_order_key)
+
+    if len(_PEERTUBE_YEAR_CACHE) >= _PEERTUBE_YEAR_CACHE_MAX:
+        _PEERTUBE_YEAR_CACHE.pop(next(iter(_PEERTUBE_YEAR_CACHE)))
+    _PEERTUBE_YEAR_CACHE[key] = (now + _PEERTUBE_YEAR_CACHE_SECONDS, ordered)
+    return ordered
+
+
+async def _peertube_stream(
+    client: httpx.AsyncClient, host: str, params: list[tuple[str, Any]],
+    start: int, count: int, sort_by: str, sort_dir: str,
+) -> tuple[list[dict[str, Any]], int]:
+    """`count` videos of one instance from `start`, in the requested order."""
+    if sort_by != "year":
+        return await _peertube_page(client, host, params, start, count)
+    ordered = await _peertube_year_sorted(client, host, params)
+    if sort_dir.lower() != "asc":
+        ordered = ordered[::-1]
+    return ordered[start:start + count], len(ordered)
+
+
 async def _search_peertube(
     q: str,
     page: int,
@@ -458,7 +515,7 @@ async def _search_peertube(
         return {"total": 0, "has_more": False, "results": []}
     async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
         answers = await asyncio.gather(
-            *(_peertube_page(client, host, params, (page - 1) * per_host, per_host) for host in PEERTUBE_TRUSTED_HOSTS),
+            *(_peertube_stream(client, host, params, (page - 1) * per_host, per_host, sort_by, sort_dir) for host in PEERTUBE_TRUSTED_HOSTS),
             return_exceptions=True,
         )
     pages = [answer for answer in answers if not isinstance(answer, BaseException)]
@@ -546,7 +603,7 @@ async def _search_merged(
     async def fetch(client: httpx.AsyncClient, name: str):
         if name == "archive":
             return await _archive_window(client, archive_query, archive_sort, offsets[name], limit)
-        return await _peertube_page(client, name, peertube_params, offsets[name], limit)
+        return await _peertube_stream(client, name, peertube_params, offsets[name], limit, sort_by, sort_dir)
 
     async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
         answers = await asyncio.gather(*(fetch(client, name) for name in streams), return_exceptions=True)

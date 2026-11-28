@@ -6,17 +6,24 @@ from runtime_state import LiveOutput, TorrentFile
 from services.common import guess_media_type, parse_range_header
 
 
-def build_streaming_response(src: TorrentFile, range_header: str | None) -> Response:
+async def build_streaming_response(src: TorrentFile, range_header: str | None) -> Response:
     """Byte-range answer for a file that may still be downloading.
 
     Sizes come from the torrent, not from the file on disk, and every chunk
     waits for its pieces (session_service.iter_source) - so a player never
     receives bytes that have not been downloaded yet.
     """
-    from services.session_service import iter_source  # avoid an import cycle
+    from services.session_service import iter_source, plays_front_to_back  # avoid an import cycle
 
     file_size = src.size
     media_type = guess_media_type(src.path)
+
+    if await plays_front_to_back(src):
+        # No Accept-Ranges and the Range header ignored (HTTP allows it): the
+        # browser reads it in order, as the download arrives.
+        headers = {"Cache-Control": "no-store", "Content-Length": str(file_size)}
+        return StreamingResponse(iter_source(src, 0, file_size - 1), status_code=200, media_type=media_type, headers=headers)
+
     headers = {"Accept-Ranges": "bytes", "Cache-Control": "no-store"}
 
     if range_header and range_header.startswith("bytes="):
