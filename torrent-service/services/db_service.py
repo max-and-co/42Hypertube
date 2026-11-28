@@ -105,15 +105,16 @@ async def purge_unwatched_movies() -> int:
     )
 
     for row in stale:
-        directory = _movie_dir_for(str(row.get("video_path") or ""))
-        if directory is not None and directory.exists():
-            shutil.rmtree(directory, ignore_errors=True)
-            logger.info("Erased unwatched movie", extra={"movie_id": row["id"], "path": str(directory)})
-
+        # Forget the file before deleting it: the database never points at a
+        # film that is already gone, so a viewer gets a fresh download instead.
         await db_execute(
             "UPDATE movies SET stream_status = 'not_started', video_path = NULL WHERE id = :id",
             {"id": row["id"]},
         )
+        directory = _movie_dir_for(str(row.get("video_path") or ""))
+        if directory is not None and directory.exists():
+            shutil.rmtree(directory, ignore_errors=True)
+            logger.info("Erased unwatched movie", extra={"movie_id": row["id"], "path": str(directory)})
 
     return len(stale)
 

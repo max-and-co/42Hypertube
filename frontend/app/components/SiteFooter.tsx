@@ -7,27 +7,29 @@ import { useLanguage } from "../i18n/LanguageContext";
 export default function SiteFooter({ signedIn = true }: { signedIn?: boolean }) {
   const { t } = useLanguage();
   return (
-    <footer className="app-footer">
-      <div className="app-footer-inner">
+    <footer className="site-footer">
+      <div className="site-footer__inner">
         <div>
-          <p className="app-footer-brand">Lumière</p>
-          <p className="app-footer-tagline">{t("footer.tagline")}</p>
+          <span className="wordmark">
+            Lumière
+            <span className="dot" aria-hidden="true" />
+          </span>
+          <p>{t("footer.about")}</p>
         </div>
-        <nav className="app-footer-links" aria-label="Footer">
+        <nav aria-label={t("footer.nav")}>
           {signedIn ? (
             <>
-              <Link href="/home">{t("footer.library")}</Link>
-              <Link href="/settings">{t("settings")}</Link>
+              <Link href="/home" className="text-link">{t("nav.library")}</Link>
+              <Link href="/settings" className="text-link">{t("nav.settings")}</Link>
             </>
           ) : (
             <>
-              <Link href="/login">{t("footer.sign-in")}</Link>
-              <Link href="/register">{t("footer.join")}</Link>
+              <Link href="/login" className="text-link">{t("nav.sign-in")}</Link>
+              <Link href="/register" className="text-link">{t("nav.join")}</Link>
             </>
           )}
         </nav>
       </div>
-      <p className="app-footer-copy">{t("home.copyright")}</p>
     </footer>
   );
 }

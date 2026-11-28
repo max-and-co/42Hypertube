@@ -315,12 +315,27 @@ def _minutes(seconds: Any) -> int | None:
     return max(1, round(value / 60)) if value else None
 
 
+_TITLE_YEAR = re.compile(r"\((18[89]\d|19\d\d|20\d\d)\)")
+_TEXT_YEAR = re.compile(r"(?<!\d)(18[89]\d|19\d\d|20\d\d)(?!\d)")
+
+
 def _peertube_year(video: dict[str, Any]) -> int | None:
-    for key in ("originallyPublishedAt", "publishedAt"):
+    """The film's year. Uploaders rarely set the original publication date, so
+    before falling back to the upload date, take a year written in the title,
+    "Wings (1927)", or near the start of the description, "comedie - 1921"."""
+    def year_of(key: str) -> int | None:
         raw = as_text(video.get(key))
-        if raw and len(raw) >= 4 and raw[:4].isdigit():
-            return int(raw[:4])
-    return None
+        return int(raw[:4]) if raw and len(raw) >= 4 and raw[:4].isdigit() else None
+
+    original, uploaded = year_of("originallyPublishedAt"), year_of("publishedAt")
+    if original:
+        return original
+    latest = uploaded or 2100
+    for pattern, text in ((_TITLE_YEAR, as_text(video.get("name"))), (_TEXT_YEAR, (as_text(video.get("description")) or "")[:200])):
+        match = pattern.search(text or "")
+        if match and int(match.group(1)) <= latest:
+            return int(match.group(1))
+    return uploaded
 
 
 def _normalize_peertube_video(video: dict[str, Any]) -> dict[str, Any] | None:
@@ -363,8 +378,9 @@ def _normalize_peertube_video(video: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-# PeerTube has categories, not film genres: only these genres have one.
-_PEERTUBE_CATEGORY = {"comedy": 9, "music": 1, "musical": 1, "animation": 2, "documentary": 2}
+# PeerTube's own category for films. Every query asks for it, so talks,
+# tutorials and music videos on a trusted instance never reach the library.
+_PEERTUBE_FILMS = 2
 
 
 def _peertube_params(
@@ -372,7 +388,8 @@ def _peertube_params(
     genre: str | None = None, year_min: int | None = None, year_max: int | None = None,
 ) -> list[tuple[str, Any]] | None:
     """SepiaSearch query, with the filters applied by the index itself so a
-    page is not emptied afterwards. None: PeerTube cannot have this genre."""
+    page is not emptied afterwards. None: PeerTube cannot filter by film
+    genre (its categories are not genres), so a genre search leaves it out."""
     descending = sort_dir.lower() != "asc"
     if sort_by == "title":
         remote_sort = "-name" if descending else "name"
@@ -382,7 +399,9 @@ def _peertube_params(
         # PeerTube has no ratings/seeders; views is the closest popularity signal.
         remote_sort = "-views"
 
-    params: list[tuple[str, Any]] = [("sort", remote_sort), ("nsfw", "false")]
+    if genre and genre.strip():
+        return None
+    params: list[tuple[str, Any]] = [("sort", remote_sort), ("nsfw", "false"), ("categoryOneOf", _PEERTUBE_FILMS)]
     for licence_id in PEERTUBE_FREE_LICENCES:
         params.append(("licenceOneOf", licence_id))
     if q.strip():
@@ -390,11 +409,6 @@ def _peertube_params(
     else:
         # Browsing: skip short clips so the catalogue looks like films.
         params.append(("durationMin", PEERTUBE_BROWSE_MIN_DURATION))
-    if genre and genre.strip():
-        category = _PEERTUBE_CATEGORY.get(genre.strip().lower())
-        if category is None:
-            return None
-        params.append(("categoryOneOf", category))
     # The year shown is the original publication date when the uploader set it.
     if year_min is not None:
         params.append(("originallyPublishedStartDate", f"{year_min}-01-01T00:00:00Z"))
@@ -769,7 +783,8 @@ async def fetch_details(source: str, external_id: str) -> dict[str, Any]:
         video = response.json() or {}
         category = video.get("category") if isinstance(video.get("category"), dict) else {}
         language = video.get("language") if isinstance(video.get("language"), dict) else {}
-        preview = as_text(video.get("previewPath")) or as_text(video.get("thumbnailPath"))
+        # The thumbnail always exists; some instances 404 on the larger preview.
+        preview = as_text(video.get("thumbnailPath")) or as_text(video.get("previewPath"))
         return {
             "title": as_text(video.get("name")) or "Untitled",
             "year": _peertube_year(video),

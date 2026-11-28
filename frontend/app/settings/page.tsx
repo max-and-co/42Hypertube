@@ -2,37 +2,20 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import "./account.css";
 import Link from "../components/Link";
-import "./settings.css";
-import { useLanguage } from "../i18n/LanguageContext";
-import type { Lang } from "../i18n/translations";
-import { getSessionUser, sendForm, avatarUrl } from "../lib/api";
-import { localize } from "../lib/messages";
-import { emailError, firstError, nameError, usernameError } from "../lib/validation";
+import Plate from "../components/Plate";
 import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter";
 import Dropdown from "../components/Dropdown";
+import { useLanguage } from "../i18n/LanguageContext";
+import { LANGUAGES, languageName } from "../i18n/translations";
+import { getSessionUser, sendForm, avatarUrl, type SessionUser } from "../lib/api";
+import { localize } from "../lib/messages";
+import { emailError, firstError, nameError, usernameError } from "../lib/validation";
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 const AVATAR_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-
-const LANGUAGES = [
-  { code: "en", label: "English" },
-  { code: "fr", label: "Français" },
-  { code: "es", label: "Español" },
-];
-
-const LANG_LABELS: Record<string, string> = { en: "English", fr: "Français", es: "Español" };
-
-interface UserData {
-  id: number;
-  username: string;
-  email: string;
-  first_name: string;
-  last_name: string;
-  preferred_language: string;
-  profile_picture: string | null;
-}
 
 interface SearchResult {
   id: number;
@@ -50,8 +33,8 @@ interface PublicProfile {
 }
 
 export default function Settings() {
-  const { setLang, t } = useLanguage();
-  const [user, setUser] = useState<UserData | null>(null);
+  const { lang, t } = useLanguage();
+  const [user, setUser] = useState<SessionUser | null>(null);
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -82,11 +65,12 @@ export default function Settings() {
       setLastName(data.last_name);
       setUsername(data.username);
       setEmail(data.email);
-      const preferred = ["en", "fr", "es"].includes(data.preferred_language) ? data.preferred_language : "en";
-      setLanguage(preferred);
-      setLang(preferred as Lang);
+      setLanguage(LANGUAGES.some((l) => l.value === data.preferred_language) ? data.preferred_language : "en");
     });
-  }, [router, setLang]);
+  }, [router]);
+
+  // A language picked in the header menu is already saved: show it here too.
+  useEffect(() => setLanguage(lang), [lang]);
 
   const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,7 +82,7 @@ export default function Settings() {
       return;
     }
     setSaving(true);
-    const result = await sendForm<{ user: UserData }>(
+    const result = await sendForm<{ user: SessionUser }>(
       "/api/users/me",
       {
         first_name: firstName.trim(),
@@ -111,9 +95,9 @@ export default function Settings() {
     );
     setSaving(false);
     if (result.ok) {
+      // The header takes the page's language from the saved profile.
       setUser(result.user);
       setProfileSuccess(t("settings.saved"));
-      setLang(language as Lang);
     } else {
       setProfileError(result.detail || t("settings.update-failed"));
     }
@@ -145,7 +129,7 @@ export default function Settings() {
         setAvatarError(data.detail || t("settings.upload-failed"));
       }
     } catch {
-      setAvatarError(t("settings.upload-error"));
+      setAvatarError(t("settings.upload-failed"));
     }
   };
 
@@ -182,190 +166,135 @@ export default function Settings() {
     }
   };
 
-  const handleCloseProfile = () => {
-    setSelectedProfile(null);
-  };
-
   if (!user) return null;
 
   return (
-    <div className="page-shell">
-    <SiteHeader signedIn />
-    <main className="settings-page">
-
-      <div className="settings-card f1">
-        <div className="corner tl" />
-        <div className="corner tr" />
-        <div className="corner bl" />
-        <div className="corner br" />
-
-        {/* Header */}
-        <div className="settings-header">
-          <p className="eyebrow f2">✦ &nbsp; ANNO DOMINI MMXXV &nbsp; ✦</p>
-          <h1 className="brand metallic flicker f2">LUMIÈRE</h1>
-          <p className="subtitle f3">Pictures &amp; Entertainment</p>
-          <hr className="divider f3" />
+    <div className="shell">
+      <SiteHeader viewer={user} />
+      <main className="account">
+        <div className="page-head">
+          <h1>{t("settings.title")}</h1>
+          <p>{t("settings.lede")}</p>
         </div>
 
-        <p className="section-label f3">{t("settings.section")}</p>
+        <div className="account__grid">
+          <section className="account__portrait" aria-labelledby="portrait-title">
+            <h2 id="portrait-title">{t("settings.portrait")}</h2>
+            <Plate round name={user.username} src={avatarUrl(user.profile_picture)} testId={user.profile_picture ? "avatar-image" : undefined} />
+            <button className="btn btn--quiet btn--small" onClick={() => fileInputRef.current?.click()} type="button">
+              {t("settings.change-portrait")}
+            </button>
+            <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={handleAvatarChange} data-testid="avatar-input" aria-label={t("settings.change-portrait")} />
+            <p className="hint">{t("settings.portrait-hint")}</p>
+            {avatarError && <p className="notice" role="alert" data-testid="avatar-error">{localize(avatarError, t)}</p>}
+          </section>
 
-        {/* Avatar */}
-        <div className="avatar-section f3">
-          <div className="avatar-wrap">
-            {user.profile_picture ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={avatarUrl(user.profile_picture)} alt="Portrait" className="avatar-img" data-testid="avatar-image" />
-            ) : (
-              <div className="avatar-placeholder">
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1">
-                  <circle cx="12" cy="8" r="4" />
-                  <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-                </svg>
+          <section aria-labelledby="details-title">
+            <h2 id="details-title">{t("settings.details")}</h2>
+
+            <form onSubmit={handleProfileSave} className="account__form" noValidate>
+              <div className="account__pair">
+                <div className="field">
+                  <label htmlFor="settings-first">{t("register.first-name")}</label>
+                  <input id="settings-first" data-testid="settings-first-name" type="text" className="input" value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={50} autoComplete="given-name" required />
+                </div>
+                <div className="field">
+                  <label htmlFor="settings-last">{t("register.last-name")}</label>
+                  <input id="settings-last" data-testid="settings-last-name" type="text" className="input" value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={50} autoComplete="family-name" required />
+                </div>
+              </div>
+              <div className="field">
+                <label htmlFor="settings-username">{t("register.username")}</label>
+                <input id="settings-username" data-testid="settings-username" type="text" className="input" value={username} onChange={(e) => setUsername(e.target.value)} maxLength={30} autoComplete="username" autoCapitalize="none" required />
+              </div>
+              <div className="field">
+                <label htmlFor="settings-email">{t("register.email")}</label>
+                <input id="settings-email" data-testid="settings-email" type="email" className="input" aria-describedby="settings-email-hint" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} autoComplete="email" required />
+                <p className="hint" id="settings-email-hint">{t("settings.email-hint")}</p>
+              </div>
+              <div className="field">
+                <span className="field__label" id="settings-lang-label">{t("register.lang")}</span>
+                <Dropdown
+                  className="select--field"
+                  labelledBy="settings-lang-label"
+                  testId="settings-language"
+                  value={language}
+                  onChange={setLanguage}
+                  options={LANGUAGES}
+                />
+              </div>
+
+              {profileError && <p className="notice" role="alert" data-testid="settings-error">{localize(profileError, t)}</p>}
+              {profileSuccess && (
+                <p className="notice notice--ok" role="status" data-testid="settings-success">
+                  <span className="dot" aria-hidden="true" />
+                  {profileSuccess}
+                </p>
+              )}
+
+              <div>
+                <button type="submit" className="btn" disabled={saving} data-testid="settings-save">
+                  {saving ? t("settings.saving") : t("settings.save")}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="account__members" aria-labelledby="members-title">
+            <h2 id="members-title">{t("settings.members")}</h2>
+            <p className="account__members-lede">{t("settings.members-lede")}</p>
+
+            <div className="account__search">
+              <input
+                type="search"
+                className="input"
+                placeholder={t("settings.search-placeholder")}
+                value={searchQuery}
+                onChange={handleSearchChange}
+                maxLength={30}
+                autoComplete="off"
+                autoCapitalize="none"
+                aria-label={t("settings.search-placeholder")}
+                data-testid="member-search"
+              />
+              {(searching || loadingProfile) && <span className="dot dot--busy" aria-hidden="true" />}
+            </div>
+
+            {selectedProfile && (
+              <div className="member-card">
+                <Plate round name={selectedProfile.username} src={avatarUrl(selectedProfile.profile_picture)} />
+                <div className="min-w-0">
+                  <p className="member-card__name">{selectedProfile.first_name} {selectedProfile.last_name}</p>
+                  <p className="text-muted" data-testid="profile-username">@{selectedProfile.username}</p>
+                  <p className="hint mt-2">{t("profile.language")}: {languageName(selectedProfile.preferred_language)}</p>
+                  <p className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-small">
+                    <Link href={`/users/${selectedProfile.id}`} className="text-link">{t("settings.open-profile")}</Link>
+                    <button type="button" className="text-link" onClick={() => setSelectedProfile(null)}>{t("settings.close")}</button>
+                  </p>
+                </div>
               </div>
             )}
-          </div>
-          <button className="avatar-upload-btn" onClick={() => fileInputRef.current?.click()} type="button">
-            {t("settings.change-portrait")}
-          </button>
-          <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" style={{ display: "none" }} onChange={handleAvatarChange} data-testid="avatar-input" aria-label={t("settings.change-portrait")} />
-          {avatarError && <p className="error-msg" role="alert" data-testid="avatar-error" style={{ marginTop: "12px", marginBottom: 0 }}>⚠ {localize(avatarError, t)}</p>}
+
+            {!selectedProfile && searchResults.length > 0 && (
+              <ul className="member-list">
+                {searchResults.map((r) => (
+                  <li key={r.id} data-testid="member-result">
+                    <button type="button" onClick={() => handleSelectUser(r.id)}>
+                      <Plate round name={r.username} src={avatarUrl(r.profile_picture)} />
+                      <span>{r.username}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {!selectedProfile && searchQuery.length >= 2 && !searching && searchResults.length === 0 && (
+              <p className="hint mt-4">{t("settings.no-members")}</p>
+            )}
+          </section>
         </div>
-
-        <hr className="section-divider" />
-
-        {/* Profile form */}
-        <p className="section-label f4">{t("settings.personal")}</p>
-
-        {profileError && <p className="error-msg" role="alert" data-testid="settings-error">⚠ {localize(profileError, t)}</p>}
-        {profileSuccess && <p className="success-msg" role="status" data-testid="settings-success">✓ {profileSuccess}</p>}
-
-        <form onSubmit={handleProfileSave} className="settings-form f4" noValidate>
-          <div className="field-row">
-            <div className="field">
-              <label className="field-label" htmlFor="settings-first">{t("settings.first-name")}</label>
-              <input id="settings-first" data-testid="settings-first-name" type="text" className="field-input" placeholder={t("settings.first-placeholder")} value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={50} required />
-            </div>
-            <div className="field">
-              <label className="field-label" htmlFor="settings-last">{t("settings.last-name")}</label>
-              <input id="settings-last" data-testid="settings-last-name" type="text" className="field-input" placeholder={t("settings.last-placeholder")} value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={50} required />
-            </div>
-          </div>
-          <div className="field">
-            <label className="field-label" htmlFor="settings-username">{t("settings.username")}</label>
-            <input id="settings-username" data-testid="settings-username" type="text" className="field-input" placeholder={t("settings.username-placeholder")} value={username} onChange={(e) => setUsername(e.target.value)} maxLength={30} required />
-          </div>
-          <div className="field">
-            <label className="field-label" htmlFor="settings-email">{t("settings.email")}</label>
-            <input id="settings-email" data-testid="settings-email" type="email" className="field-input" placeholder={t("settings.email-placeholder")} value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} required />
-          </div>
-          <div className="field">
-            <label className="field-label" id="settings-lang-label">{t("settings.lang")}</label>
-            <Dropdown
-              className="dropdown-field"
-              labelledBy="settings-lang-label"
-              testId="settings-language"
-              value={language}
-              onChange={setLanguage}
-              options={LANGUAGES.map((l) => ({ value: l.code, label: l.label }))}
-            />
-          </div>
-          <div className="f5">
-            <button type="submit" className="submit-btn" disabled={saving} data-testid="settings-save">
-              {saving ? t("settings.saving") : t("settings.save")}
-            </button>
-          </div>
-        </form>
-
-        <hr className="section-divider" />
-
-        {/* Member search */}
-        <p className="section-label f5">{t("settings.find-member")}</p>
-
-        <div className="search-section f5">
-          <div className="search-wrap">
-            <svg className="search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <circle cx="11" cy="11" r="8" />
-              <path d="m21 21-4.35-4.35" />
-            </svg>
-            <input
-              type="text"
-              className="search-input"
-              placeholder={t("settings.search-placeholder")}
-              value={searchQuery}
-              onChange={handleSearchChange}
-              maxLength={30}
-              autoComplete="off"
-              aria-label={t("settings.search-placeholder")}
-              data-testid="member-search"
-            />
-            {(searching || loadingProfile) && <span className="search-spinner" />}
-          </div>
-
-          {/* Inline profile view */}
-          {selectedProfile && (
-            <div className="profile-card">
-              <button className="profile-close" onClick={handleCloseProfile} aria-label="Close">✕</button>
-              <div className="profile-avatar-wrap">
-                {selectedProfile.profile_picture ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={avatarUrl(selectedProfile.profile_picture)} alt={selectedProfile.username} className="profile-avatar-img" />
-                ) : (
-                  <div className="profile-avatar-placeholder">
-                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1">
-                      <circle cx="12" cy="8" r="4" />
-                      <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-                    </svg>
-                  </div>
-                )}
-              </div>
-              <p className="profile-fullname">{selectedProfile.first_name} {selectedProfile.last_name}</p>
-              <p className="profile-username" data-testid="profile-username">@{selectedProfile.username}</p>
-              <div className="profile-meta">
-                <span className="profile-meta-label">{t("settings.language-label")}</span>
-                <span className="profile-meta-value">{LANG_LABELS[selectedProfile.preferred_language] ?? selectedProfile.preferred_language}</span>
-              </div>
-              <Link href={`/users/${selectedProfile.id}`} className="back-link">{t("settings.open-profile")}</Link>
-            </div>
-          )}
-
-          {/* Search results list (hidden while a profile is shown) */}
-          {!selectedProfile && searchResults.length > 0 && (
-            <ul className="search-results">
-              {searchResults.map((r) => (
-                <li key={r.id} className="search-result-item" data-testid="member-result">
-                  <button type="button" className="search-result-button" onClick={() => handleSelectUser(r.id)}>
-                  <div className="result-avatar">
-                    {r.profile_picture ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={avatarUrl(r.profile_picture)} alt={r.username} className="result-avatar-img" />
-                    ) : (
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                        <circle cx="12" cy="8" r="4" />
-                        <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-                      </svg>
-                    )}
-                  </div>
-                  <span className="result-username">{r.username}</span>
-                  <svg className="result-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <path d="m9 18 6-6-6-6" />
-                  </svg>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {!selectedProfile && searchQuery.length >= 2 && !searching && searchResults.length === 0 && (
-            <p className="search-empty">{t("settings.no-members")}</p>
-          )}
-        </div>
-
-        <div className="back-link-wrap f6">
-          <Link href="/home" className="back-link">{t("settings.return-home")}</Link>
-        </div>
-      </div>
-    </main>
-    <SiteFooter />
+      </main>
+      <SiteFooter />
     </div>
   );
 }

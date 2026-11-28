@@ -7,7 +7,16 @@ async function texts(page: Page, testId: string): Promise<string[]> {
   return (await page.getByTestId(testId).allInnerTexts()).map((t) => t.trim());
 }
 
+// The years and grade sit in a small form behind `filters-toggle`.
+async function reveal(page: Page, control: string) {
+  const target = page.getByTestId(control);
+  if (await target.isVisible()) return;
+  await page.getByTestId("filters-toggle").click();
+  await expect(target).toBeVisible();
+}
+
 async function choose(page: Page, control: string, option: string) {
+  await reveal(page, control);
   // The results above the filters change size as they reload: retry the
   // opening click until the list is really open (aria-expanded), then pick.
   const button = page.getByTestId(control);
@@ -119,16 +128,20 @@ test("[LIB-22][LIB-23][LIB-24][GEN-10] filter by genre, minimum IMDb grade and p
   const grades = async () => (await texts(page, "movie-rating")).map((t) => parseFloat(t.replace(/[^0-9.]/g, "")));
   const years = async () => (await texts(page, "movie-year")).map(Number);
   await choose(page, "genre-filter", "All genres");
+  await reveal(page, "imdb-min");
   await page.getByTestId("imdb-min").fill("8.5");
   await page.getByTestId("apply-filters").click();
   await expect.poll(async () => { const g = await grades(); return g.length > 0 && g.every((n) => n >= 8.5); }).toBe(true);
 
+  await reveal(page, "reset-filters");
   await page.getByTestId("reset-filters").click();
+  await reveal(page, "year-min");
   await page.getByTestId("year-min").fill("1930");
   await page.getByTestId("year-max").fill("1939");
   await page.getByTestId("apply-filters").click();
   await expect.poll(async () => { const y = await years(); return y.length >= 5 && y.every((n) => n >= 1930 && n <= 1939); }).toBe(true);
 
+  await reveal(page, "year-min");
   await page.getByTestId("year-min").fill("abc");
   await page.getByTestId("apply-filters").click();
   await expect(page.getByTestId("filter-error")).toBeVisible();

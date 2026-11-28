@@ -54,14 +54,15 @@ where noted.
 | `movie-year` | (in a card) production year | exactly the year, or `N/A` |
 | `movie-rating` | (in a card) IMDb grade | contains the grade with one decimal (`5.0`) or `N/A` |
 | `movie-cover` | (in a card) the cover image | `<img>` with `alt` = title, `src` through `/api/movies/thumbnail?url=…`; a cardless fallback is `role="img"` |
-| `watched-badge` | (in a card) the watched marker | text "Watched" or "Unwatched" |
-| `toggle-watched` | (in a card) button that flips watched/unwatched | |
+| `watched-badge` | (in a card) the watched marker, inside `toggle-watched` | text "Watched" or "Unwatched" |
+| `toggle-watched` | (in a card) the pill that shows and flips watched/unwatched | `aria-pressed` is true when watched |
 | `scroll-sentinel` | element under the grid whose arrival in view loads the next page | |
 | `no-results` | the "no results" message | |
-| `sort-by`, `sort-dir`, `source-filter`, `genre-filter` | the dropdown buttons for sort field, direction, source and genre | options picked by role `option` |
-| `year-min`, `year-max`, `imdb-min` | filter inputs | |
-| `apply-filters`, `reset-filters` | filter buttons | |
-| `filter-error` | filter validation message | |
+| `sort-by`, `sort-dir`, `source-filter`, `genre-filter` | the pill buttons for sort field, direction, source and genre, always on the page | options picked by role `option`. A pill may show a friendlier wording for the choice (e.g. "A–Z" for `Name` + `Asc`). `sort-by` and `sort-dir` are the two halves of one split pill. |
+| `filters-toggle` | the "Year and rating" pill | opens the small form (a popover on desktop, a bottom sheet on a phone) holding `year-min`, `year-max`, `imdb-min`, `apply-filters`, `reset-filters` and `filter-error` |
+| `year-min`, `year-max`, `imdb-min` | filter inputs | in that form: open it first |
+| `apply-filters`, `reset-filters` | filter buttons | in that form. A valid apply closes it; reset leaves it open. |
+| `filter-error` | filter validation message | in that form; an invalid apply leaves it open |
 
 ## Film page (`/watch/:source/:id`)
 

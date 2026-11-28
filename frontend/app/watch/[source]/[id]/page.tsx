@@ -1,15 +1,18 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "../../../components/Link";
 import { useParams, useRouter } from "next/navigation";
 import "./watch.css";
+import Link from "../../../components/Link";
+import Plate from "../../../components/Plate";
+import SiteHeader from "../../../components/SiteHeader";
+import SiteFooter from "../../../components/SiteFooter";
 import { useLanguage } from "../../../i18n/LanguageContext";
-import { getSessionUser, signOut } from "../../../lib/api";
+import { getSessionUser, posterUrl, type SessionUser } from "../../../lib/api";
 import { localize } from "../../../lib/messages";
 import { commentError, MAX_COMMENT_LENGTH } from "../../../lib/validation";
 import { releaseMedia } from "../../../lib/media";
-import SiteFooter from "../../../components/SiteFooter";
+import Player, { type SubtitleTrack } from "./Player";
 
 type MovieDetails = {
   id: number;
@@ -36,8 +39,6 @@ type MovieComment = {
   created_at: string;
 };
 
-type StreamSubtitleTrack = { language: string; label: string; url: string };
-
 type StreamSession = {
   session_id: string;
   status: string;
@@ -45,17 +46,11 @@ type StreamSession = {
   progress: number;
   error: string | null;
   stream_url: string | null;
-  subtitle_tracks: StreamSubtitleTrack[];
+  subtitle_tracks: SubtitleTrack[];
   default_subtitle_language: string | null;
 };
 
 const PLAYABLE = new Set(["ready", "complete"]);
-
-function posterUrl(raw: string | null | undefined): string | undefined {
-  if (!raw) return undefined;
-  if (!/^https:\/\//i.test(raw)) return undefined;
-  return `/api/movies/thumbnail?url=${encodeURIComponent(raw)}`;
-}
 
 export default function WatchPage() {
   const params = useParams<{ source: string; id: string }>();
@@ -65,6 +60,7 @@ export default function WatchPage() {
   const source = useMemo(() => decodeURIComponent(params.source || ""), [params.source]);
   const externalId = useMemo(() => decodeURIComponent(params.id || ""), [params.id]);
 
+  const [viewer, setViewer] = useState<SessionUser | null>(null);
   const [movieId, setMovieId] = useState<number | null>(null);
   const [movie, setMovie] = useState<MovieDetails | null>(null);
   const [comments, setComments] = useState<MovieComment[]>([]);
@@ -121,6 +117,7 @@ export default function WatchPage() {
         router.replace("/login");
         return;
       }
+      setViewer(user);
 
       // Only the film's identity is sent: its details are read by the server.
       const ingestResponse = await fetch("/api/movies/external/ingest", {
@@ -219,91 +216,107 @@ export default function WatchPage() {
     }
   };
 
-  const handleLogout = () => signOut();
-
-  const statusLabel = session ? t(`watch.status-${session.status}`) : t("watch.status-queued");
+  const cover = movie ? posterUrl(movie.cover_image || movie.thumbnail) : undefined;
+  const percent = Math.round((session?.progress ?? 0) * 100);
+  const tracks = session?.subtitle_tracks || [];
 
   return (
-    <div className="watch-page page-shell">
-      <header className="watch-header">
-        <button className="watch-back" onClick={() => router.push("/home")}>{t("back")}</button>
-        <Link href="/home" className="watch-brand">LUMIERE</Link>
-        <button className="watch-logout" onClick={handleLogout} data-testid="logout-button">{t("logout")}</button>
-      </header>
+    <div className="shell watch">
+      {/* Signed-out visitors are sent to sign in before anything shows. */}
+      <SiteHeader viewer={viewer ?? true} />
 
       <main>
-        {loading && <p className="watch-status">{t("watch.preparing")}</p>}
-        {error && <p className="watch-status watch-status-error" role="alert" data-testid="watch-error">{error}</p>}
+        <Link href="/home" className="watch__back">{t("watch.back")}</Link>
+
+        {loading && (
+          <p className="status-line mt-10" role="status">
+            <span className="dot dot--busy" aria-hidden="true" />
+            {t("watch.preparing")}
+          </p>
+        )}
+        {error && <p className="notice mt-6" role="alert" data-testid="watch-error">{error}</p>}
 
         {!loading && movie && (
-          <div className="watch-main">
-            <section className="watch-player-panel">
+          <>
+            <section className="watch__stage" aria-label={t("watch.player")}>
               {streamSrc ? (
-                <video key={streamSrc} ref={keepVideo} className="watch-player" controls playsInline poster={posterUrl(movie.cover_image || movie.thumbnail)} data-testid="video-player">
-                  <source src={streamSrc} type="video/mp4" />
-                  {(session?.subtitle_tracks || []).map((track) => (
-                    <track
-                      key={track.url}
-                      src={track.url}
-                      label={track.label}
-                      srcLang={track.language === "und" ? undefined : track.language}
-                      kind="subtitles"
-                      default={track.url === defaultTrackUrl}
-                    />
-                  ))}
-                </video>
+                <Player src={streamSrc} tracks={tracks} defaultTrackUrl={defaultTrackUrl} videoRef={keepVideo} />
               ) : (
-                <div className="watch-player watch-player-placeholder" data-testid="stream-status" data-status={session?.status ?? "queued"}>
-                  <p>{t("watch.stream-status")} {statusLabel}</p>
+                <div className="watch__wait" data-testid="stream-status" data-status={session?.status ?? "queued"}>
                   {session?.status === "error" ? (
                     <>
-                      <p className="watch-status watch-status-error">{session.error || t("watch.stream-failed")}</p>
-                      <button className="watch-retry" type="button" onClick={handleRetry}>{t("watch.retry")}</button>
+                      <p className="watch__wait-title">{t("watch.status-error")}</p>
+                      <p className="watch__wait-note">{session.error || t("watch.stream-failed")}</p>
+                      <button className="btn btn--quiet btn--small mt-2" type="button" onClick={handleRetry}>{t("watch.retry")}</button>
                     </>
                   ) : (
-                    <p>
-                      {session?.status === "transcoding" ? t("watch.converting") : t("watch.buffering")}
-                      {session && session.progress > 0 ? ` · ${Math.round(session.progress * 100)}%` : ""}
-                    </p>
+                    <>
+                      <p className="watch__wait-state">
+                        <span className="dot dot--busy" aria-hidden="true" />
+                        {percent > 0 ? `${percent}%` : t("watch.stream-status")}
+                      </p>
+                      <p className="watch__wait-title">{t(`watch.status-${session?.status ?? "queued"}`)}</p>
+                      <p className="watch__wait-note">{t("watch.wait-note")}</p>
+                      <span className="watch__meter" style={{ "--done": `${percent}%` } as React.CSSProperties} />
+                    </>
                   )}
                 </div>
               )}
               {streamSrc && session?.status !== "complete" && (
-                <p className="watch-progress" data-testid="stream-progress" data-progress={session?.progress ?? 0}>
-                  {t("watch.progress")} {Math.round((session?.progress ?? 0) * 100)}%
-                  {session?.mode === "live" ? ` · ${t("watch.live-note")}` : ""}
+                <p className="watch__progress" data-testid="stream-progress" data-progress={session?.progress ?? 0}>
+                  <span className="watch__meter" style={{ "--done": `${percent}%` } as React.CSSProperties} />
+                  <span>
+                    {t("watch.progress")} {percent}%. {session?.mode === "live" ? t("watch.live-note") : t("watch.progress-note")}
+                  </span>
                 </p>
               )}
             </section>
 
-            <section className="watch-details-panel">
-              <div className="watch-cover-wrap">
-                {movie.cover_image || movie.thumbnail ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img className="watch-cover" src={posterUrl(movie.cover_image || movie.thumbnail)} alt={movie.title} data-testid="details-cover" />
-                ) : (
-                  <div className="watch-cover watch-cover-fallback" data-testid="details-cover" role="img" aria-label={movie.title} />
-                )}
+            <section className="watch__details">
+              <div className="watch__text">
+                <h1 data-testid="details-title">{movie.title}</h1>
+                <p className="watch__facts">
+                  <span data-testid="details-year">{movie.year || "N/A"}</span>
+                  <span data-testid="details-length">{movie.duration_minutes ? `${movie.duration_minutes} min` : t("watch.duration-unknown")}</span>
+                  <span data-testid="details-rating">IMDb {movie.imdb_rating || "N/A"}</span>
+                </p>
+                <ul className="watch__genres" data-testid="details-genres">
+                  {(movie.genres?.length ? movie.genres : [t("watch.genre-unknown")]).map((genre) => (
+                    <li key={genre}>{genre}</li>
+                  ))}
+                </ul>
+                {movie.description ? <p className="watch__summary" data-testid="details-summary">{movie.description}</p> : null}
+
+                <dl className="watch__credits">
+                  <div>
+                    <dt>{t("watch.director")}</dt>
+                    <dd data-testid="details-director">{movie.director || t("watch.unknown")}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("watch.producer")}</dt>
+                    <dd data-testid="details-producer">{movie.producer || t("watch.unknown")}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("watch.cast")}</dt>
+                    <dd data-testid="details-cast">{(movie.main_cast || []).join(", ") || t("watch.unknown")}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("watch.subtitles")}</dt>
+                    <dd data-testid="details-subtitles">{Array.from(new Set(tracks.map((track) => track.label))).join(", ") || t("watch.none-detected")}</dd>
+                  </div>
+                </dl>
               </div>
 
-              <div className="watch-meta">
-                <h1 className="watch-title" data-testid="details-title">{movie.title}</h1>
-                <p className="watch-meta-line">
-                  <span data-testid="details-year">{movie.year || "N/A"}</span> · <span data-testid="details-length">{movie.duration_minutes ? `${movie.duration_minutes} min` : t("watch.duration-unknown")}</span> · <span data-testid="details-rating">IMDb {movie.imdb_rating || "N/A"}</span>
-                </p>
-                <p className="watch-meta-line" data-testid="details-genres">{(movie.genres || []).join(" · ") || t("watch.genre-unknown")}</p>
-                {movie.description ? <p className="watch-summary" data-testid="details-summary">{movie.description}</p> : null}
-                <p className="watch-credit" data-testid="details-director"><strong>{t("watch.director")}:</strong> {movie.director || t("watch.unknown")}</p>
-                <p className="watch-credit" data-testid="details-producer"><strong>{t("watch.producer")}:</strong> {movie.producer || t("watch.unknown")}</p>
-                <p className="watch-credit" data-testid="details-cast"><strong>{t("watch.cast")}:</strong> {(movie.main_cast || []).join(", ") || t("watch.unknown")}</p>
-                <p className="watch-credit" data-testid="details-subtitles"><strong>{t("watch.subtitles")}:</strong> {(session?.subtitle_tracks || []).map((tr) => tr.label).join(", ") || t("watch.none-detected")}</p>
+              <div className="watch__cover">
+                <Plate name={movie.title} src={cover} mark={movie.year} testId="details-cover" />
               </div>
             </section>
 
-            <section className="watch-comments-panel">
+            <section className="watch__comments">
               <h2>{t("watch.comments")}</h2>
-              <form className="watch-comment-form" onSubmit={handleSubmitComment} noValidate>
+              <form onSubmit={handleSubmitComment} noValidate>
                 <textarea
+                  className="input"
                   value={commentDraft}
                   onChange={(e) => setCommentDraft(e.target.value)}
                   placeholder={t("watch.comment-placeholder")}
@@ -312,27 +325,31 @@ export default function WatchPage() {
                   data-testid="comment-input"
                   rows={3}
                 />
-                <p className="field-hint">{commentDraft.trim().length} / {MAX_COMMENT_LENGTH}</p>
-                {commentError_ && <p className="filter-error" role="alert" data-testid="comment-error">{localize(commentError_, t)}</p>}
-                <button type="submit" disabled={commentSubmitting || !commentDraft.trim()} data-testid="comment-submit">
-                  {commentSubmitting ? t("watch.posting") : t("watch.post")}
-                </button>
+                {commentError_ && <p className="notice" role="alert" data-testid="comment-error">{localize(commentError_, t)}</p>}
+                <div className="watch__comment-send">
+                  <span className="hint">{commentDraft.trim().length} / {MAX_COMMENT_LENGTH}</span>
+                  <button type="submit" className="btn btn--small" disabled={commentSubmitting || !commentDraft.trim()} data-testid="comment-submit">
+                    {commentSubmitting ? t("watch.posting") : t("watch.post")}
+                  </button>
+                </div>
               </form>
 
-              <div className="watch-comment-list" data-testid="comment-list">
-                {comments.length === 0 ? <p className="watch-empty">{t("watch.no-comments")}</p> : null}
+              <div className="watch__comment-list" data-testid="comment-list">
+                {comments.length === 0 ? <p className="watch__quiet">{t("watch.no-comments")}</p> : null}
                 {comments.map((comment) => (
-                  <article key={comment.id} className="watch-comment" data-testid="comment">
-                    <p className="watch-comment-author">
-                      <Link href={`/users/${comment.author_id}`} data-testid="comment-author">{comment.author_username}</Link>
-                      <span className="watch-comment-date"> · {new Date(comment.created_at).toLocaleDateString(lang)}</span>
+                  <article key={comment.id} data-testid="comment">
+                    <p className="watch__byline">
+                      <Link href={`/users/${comment.author_id}`} className="text-link" data-testid="comment-author">{comment.author_username}</Link>
+                      <time dateTime={comment.created_at}>
+                        {new Date(comment.created_at).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" })}
+                      </time>
                     </p>
-                    <p data-testid="comment-body">{comment.content}</p>
+                    <p className="watch__comment-body" data-testid="comment-body">{comment.content}</p>
                   </article>
                 ))}
               </div>
             </section>
-          </div>
+          </>
         )}
       </main>
 

@@ -95,12 +95,19 @@ function completePendingSignOut(): Promise<void> {
   return signingOut;
 }
 
+// Remote covers are proxied through our own origin. Loading them directly
+// sets third-party cookies and lets a host answer an <img> with an HTML
+// challenge page, which Firefox then blocks (OpaqueResponseBlocking).
+export function posterUrl(raw: string | null | undefined): string | undefined {
+  if (!raw || !/^https:\/\//i.test(raw)) return undefined;
+  return `/api/movies/thumbnail?url=${encodeURIComponent(raw)}`;
+}
+
 // Profile pictures are our own uploads or, set through the API, any https URL.
 // Remote ones go through the same-origin image proxy, which answers a blank
 // pixel instead of an error when the image is gone.
 export function avatarUrl(raw: string | null | undefined): string | undefined {
   if (!raw) return undefined;
   if (raw.startsWith("/api/users/avatars/")) return raw;
-  if (/^https:\/\//i.test(raw)) return `/api/movies/thumbnail?url=${encodeURIComponent(raw)}`;
-  return undefined;
+  return posterUrl(raw);
 }

@@ -10,8 +10,8 @@ FORBIDDEN_STREAM_LIBS = ["webtorrent", "peerflix", "pulsar", "torrent-stream", "
 
 # The only video sources this project may use (subject I: royalty-free or
 # legally distributable). archive.org is named by the subject; the PeerTube
-# instances publish their own free content (Blender, Debian, Framasoft).
-LEGAL_VIDEO_SOURCES = {"archive.org", "sepiasearch.org", "video.blender.org", "peertube.debian.social", "framatube.org",
+# instances are public-domain film archives (videos.domainepublic.net, fedi.video).
+LEGAL_VIDEO_SOURCES = {"archive.org", "sepiasearch.org", "videos.domainepublic.net", "fedi.video",
                        "legittorrents.info", "www.legittorrents.info", "publicdomaintorrents.info"}
 # Metadata / identity / mail services: carry no video.
 NON_VIDEO_SERVICES = {"www.omdbapi.com", "api.themoviedb.org", "api.opensubtitles.com", "api.intra.42.fr",
@@ -49,7 +49,8 @@ def test_GEN_2_ELIM_3_no_library_that_turns_a_torrent_into_a_stream():
         for lib in FORBIDDEN_STREAM_LIBS:
             assert not re.search(rf'["/\s]{re.escape(lib)}["@=<>\s/]', text), f"{lib} in {manifest}"
     for path in tracked_files():
-        if path.endswith((".py", ".ts", ".tsx", ".js")) and not path.startswith("tests/"):
+        # A tracked file deleted but not committed yet is still listed by git: nothing to scan.
+        if path.endswith((".py", ".ts", ".tsx", ".js")) and not path.startswith("tests/") and (REPO / path).is_file():
             source = (REPO / path).read_text(errors="ignore").lower()
             for lib in ("webtorrent", "peerflix", "pulsar"):
                 assert not re.search(rf"(import|require|from)\s*\(?\s*['\"]?{lib}", source), f"{lib} imported in {path}"

@@ -1,0 +1,72 @@
+/* Sign in, register, forgot and reset password: one centred column. */
+
+.auth {
+  display: flex;
+  justify-content: center;
+}
+
+.auth__form {
+  display: flex;
+  width: 100%;
+  max-width: 400px;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: clamp(8px, 4vw, 48px);
+}
+
+.auth__form h1 {
+  font-size: 1.875rem;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+.auth__lede {
+  margin-top: -10px;
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+
+.auth__form form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auth__form form .btn {
+  margin-top: 4px;
+}
+
+.auth__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.auth__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.auth__or {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.auth__or::before,
+.auth__or::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--line);
+}
+
+.auth__foot {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+}

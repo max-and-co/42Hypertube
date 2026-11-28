@@ -100,6 +100,13 @@ async def _is_publicly_routable(hostname: str) -> bool:
     return bool(infos)
 
 
+def _is_archive_logo(url: str) -> bool:
+    """archive.org redirects a film with no artwork to its own logo: show no cover instead."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    return (host == "archive.org" or host.endswith(".archive.org")) and parsed.path == "/images/notfound.png"
+
+
 async def _validate_thumbnail_url(url: str) -> str:
     parsed = urlparse(url)
     if parsed.scheme != "https" or not parsed.hostname:
@@ -135,6 +142,8 @@ async def proxy_thumbnail(url: str = Query(..., max_length=2048), _user_id: int 
                 try:
                     target = await _validate_thumbnail_url(str(response.url.join(location)))
                 except HTTPException:
+                    return _placeholder_image()
+                if _is_archive_logo(target):
                     return _placeholder_image()
                 continue
             break

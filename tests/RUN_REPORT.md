@@ -60,4 +60,23 @@ See "Decisions and notes" in the matrix. Copyright compliance (INTRO-7, LIB-6), 
 - **Test-harness filtering in the console guard.** It ignores messages Firefox attributes to "debugger eval code" (Playwright's own script). Before each `goto`/`reload` it waits for the page's web fonts, because Firefox logs an error when a font download is cut off. Both are explained in the matrix.
 - **IMDb sorting** applies to the films loaded so far, because the sources carry no grade.
 - **Git listing is done on the host.** `git ls-files` runs in `run.sh` on the host, because the worktree's git directory is outside the mounted repository. The secret scan reads that list and scans the files' content inside the runner.
-- `frontend/app/lib/session.ts` is now unused (only the old `/profile` page imported it). I left it in place.
+- `frontend/app/lib/session.ts` was unused and is deleted (frontend rebuild).
+- **`test_GEN_2_ELIM_3` skips tracked files that no longer exist on disk.** `git ls-files` still lists a file deleted but not yet committed, and the test crashed opening it (`FileNotFoundError`). Every file that exists is scanned as before. Changed during the frontend rebuild, with the coordinator's approval.
+
+## Library filter redesign: test edits
+
+The library's filter bar became one line of words that open on demand (`frontend/DESIGN.md`, "Filters"). The year and rating fields, Apply, Reset and the validation message now sit in a popover; on a phone (≤ 640 px) genre and source join them in a sheet. No assertion changed, no test was removed, nothing under `tests/backend/` was touched. Only `tests/e2e/specs/library.spec.ts` changed:
+
+| Edit | Where | Reason |
+|---|---|---|
+| New helper `reveal(page, control)`: if the control is not visible, click `filters-toggle` when it is on screen (phone), else `year-filter` (desktop), then wait for the control to be visible. | top of the file | One opening step for both layouts. |
+| `choose()` calls `reveal()` first. | helper, used by LIB-19..24 | On a phone `genre-filter` is inside the sheet. A no-op for `sort-by` and `sort-dir`, and on desktop. |
+| `reveal(page, "imdb-min")` before filling the minimum grade. | LIB-22/23/24 | The field is in the popover / sheet. |
+| `reveal(page, "reset-filters")` before Reset, `reveal(page, "year-min")` before filling the years. | LIB-22/23/24 | A valid Apply closes the popover / sheet, so it is opened again. |
+| `reveal(page, "year-min")` before typing the invalid year. | LIB-22/23/24 | Same. |
+
+New selectors, added to `tests/e2e/SELECTORS.md`: `year-filter`, `rating-filter` (desktop triggers of the popover), `filters-toggle` (phone trigger of the sheet), `filter-chip` (one applied filter; not used by a test).
+
+`sort-by` and `sort-dir` now show friendlier wording ("A–Z", an arrow). The option names the tests pick (`Name`, `Year`, `IMDb`, `Asc`, `Desc`) are unchanged as accessible names, and the chosen one is still in the button's text for screen readers, which is what `choose()` checks.
+
+Screenshots, before and after: `tests/artifacts/design/filters/`. The summary block at the top of this report is also what the two consecutive runs after this change printed.

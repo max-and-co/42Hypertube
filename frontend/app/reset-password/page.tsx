@@ -3,20 +3,18 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "../components/Link";
-import "./reset-password.css";
+import AuthShell from "../components/AuthShell";
 import { useLanguage } from "../i18n/LanguageContext";
 import { sendForm } from "../lib/api";
 import { localize } from "../lib/messages";
 import { passwordError } from "../lib/validation";
-import SiteHeader from "../components/SiteHeader";
-import SiteFooter from "../components/SiteFooter";
 
 function ResetPasswordForm() {
-  const [password, setPassword]   = useState("");
-  const [confirm, setConfirm]     = useState("");
-  const [error, setError]         = useState("");
-  const [success, setSuccess]     = useState(false);
-  const [token, setToken]         = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+  const [token, setToken] = useState("");
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t } = useLanguage();
@@ -54,88 +52,63 @@ function ResetPasswordForm() {
   };
 
   return (
-    <div className="page-shell">
-      <SiteHeader />
-      <main className="reset-page">
+    <AuthShell title={t("reset.title")} lede={t("reset.lede")}>
+      {error && <p className="notice" role="alert" data-testid="reset-error">{localize(error, t)}</p>}
 
-      <div className="reset-card f1">
-        <div className="corner tl" />
-        <div className="corner tr" />
-        <div className="corner bl" />
-        <div className="corner br" />
-
-        <div className="reset-header">
-          <p className="eyebrow f2">✦ &nbsp; ANNO DOMINI MMXXV &nbsp; ✦</p>
-          <h1 className="brand metallic flicker f2">LUMIÈRE</h1>
-          <p className="subtitle f3">Pictures &amp; Entertainment</p>
-          <hr className="divider f3" />
-        </div>
-
-        <p className="section-label f3">{t("reset.section")}</p>
-
-        {error && <p className="error-msg" role="alert" data-testid="reset-error">⚠ {localize(error, t)}</p>}
-
-        {success ? (
-          <div className="success-box f4" data-testid="reset-success">
-            <p className="success-msg">
-              {t("reset.success")}
-            </p>
-            <p className="success-sub">
-              {t("reset.success-sub")}
-            </p>
+      {success ? (
+        <div className="notice notice--ok" role="status" data-testid="reset-success">
+          <span className="dot" aria-hidden="true" />
+          <div>
+            <p className="font-medium">{t("reset.success")}</p>
+            <p className="text-muted">{t("reset.success-sub")}</p>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="reset-form" noValidate>
-            <div className="field f4">
-              <label className="field-label" htmlFor="reset-new">{t("reset.new")}</label>
-              <input
-                id="reset-new"
-                data-testid="reset-password"
-                type="password"
-                className="field-input"
-                placeholder="· · · · · · · ·"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                maxLength={128}
-                required
-                disabled={!token}
-              />
-            </div>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="field">
+            <label htmlFor="reset-new">{t("reset.new")}</label>
+            <input
+              id="reset-new"
+              data-testid="reset-password"
+              type="password"
+              className="input"
+              aria-describedby="reset-hint"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              maxLength={128}
+              autoComplete="new-password"
+              required
+              disabled={!token}
+            />
+            <p className="hint" id="reset-hint">{t("register.password-hint")}</p>
+          </div>
 
-            <div className="field f5">
-              <label className="field-label" htmlFor="reset-confirm">{t("reset.confirm")}</label>
-              <input
-                id="reset-confirm"
-                data-testid="reset-confirm"
-                type="password"
-                className="field-input"
-                placeholder="· · · · · · · ·"
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                required
-                disabled={!token}
-              />
-            </div>
+          <div className="field">
+            <label htmlFor="reset-confirm">{t("reset.confirm")}</label>
+            <input
+              id="reset-confirm"
+              data-testid="reset-confirm"
+              type="password"
+              className="input"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              maxLength={128}
+              autoComplete="new-password"
+              required
+              disabled={!token}
+            />
+          </div>
 
-            <div className="f6">
-              <button type="submit" className="submit-btn" disabled={!token} data-testid="reset-submit">
-                {t("reset.submit")}
-              </button>
-            </div>
-          </form>
-        )}
+          <button type="submit" className="btn btn--block" disabled={!token} data-testid="reset-submit">
+            {t("reset.submit")}
+          </button>
+        </form>
+      )}
 
-        <hr className="divider footer-divider" />
-
-        <p className="back-text f6">
-          <Link href="/login" className="back-link">
-            {t("reset.return")}
-          </Link>
-        </p>
-      </div>
-      </main>
-      <SiteFooter signedIn={false} />
-    </div>
+      <p className="auth__foot">
+        <Link href="/login" className="text-link">{t("reset.return")}</Link>
+      </p>
+    </AuthShell>
   );
 }
 

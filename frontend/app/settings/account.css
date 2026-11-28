@@ -1,0 +1,199 @@
+/* Settings and member profiles. */
+
+.account__grid {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 34rem);
+  gap: 56px clamp(32px, 6vw, 88px);
+  align-items: start;
+}
+
+.account__grid h2 {
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.account__portrait {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.account__portrait h2 {
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+.account__portrait .plate {
+  width: 128px;
+}
+
+.account__form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.account__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.account__members {
+  grid-column: 2;
+}
+
+.account__members-lede {
+  margin: -6px 0 14px;
+  color: var(--muted);
+}
+
+.account__search {
+  position: relative;
+}
+
+.account__search .dot {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+}
+
+.member-list {
+  display: grid;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.member-list button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--r-control);
+  font-weight: 500;
+  text-align: left;
+  transition: background-color 0.15s var(--ease);
+}
+
+.member-list button:hover {
+  background: var(--tint-strong);
+}
+
+.member-list .plate {
+  width: 32px;
+  flex: none;
+}
+
+.member-card {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: var(--r-surface);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.member-card__name {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+/* /users/:id */
+.profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: clamp(20px, 4vw, 40px);
+  padding-top: clamp(8px, 3vw, 40px);
+}
+
+.profile .plate {
+  width: clamp(112px, 16vw, 168px);
+  flex: none;
+}
+
+.profile h1 {
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+
+.profile__handle {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 1.0625rem;
+}
+
+.profile__facts {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.profile__facts dt {
+  color: var(--muted);
+}
+
+/* A page with one thing to say: unknown member, unknown address. */
+.lone {
+  max-width: 36rem;
+  padding: clamp(24px, 8vw, 112px) 0;
+}
+
+.lone h1 {
+  margin-top: 10px;
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+
+.lone > p {
+  max-width: 44ch;
+  margin-top: 14px;
+  color: var(--muted);
+}
+
+.lone .btn {
+  margin-top: 10px;
+}
+
+.lone > .lone__code {
+  margin-top: 0;
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 719px) {
+  .account__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .account__members {
+    grid-column: auto;
+  }
+}

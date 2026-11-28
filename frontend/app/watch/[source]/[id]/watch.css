@@ -1,300 +1,440 @@
-/* ==========================================================================
-   Watch — the entry for a single title
-   ========================================================================== */
+/* Film page: player, then the film's card, then what people said. */
 
-.watch-page { min-height: 100vh; background: var(--bg); padding-bottom: 78px; }
+.watch > main {
+  padding-top: clamp(20px, 3vw, 36px);
+}
 
-/* Masthead ---------------------------------------------------------------- */
-.watch-header {
-  position: sticky;
-  top: 0;
-  z-index: 40;
+.watch__back {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 6px;
+  margin-left: -12px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition: color 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+
+.watch__back::before {
+  content: "\2190";
+}
+
+.watch__back:hover {
+  background: var(--tint);
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------------ Stage */
+
+.watch__stage {
+  max-width: 68rem;
+  margin: 18px auto 0;
+}
+
+.player,
+.watch__wait {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #050505;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.player video {
+  width: 100%;
+  height: 100%;
+  background: #050505;
+  object-fit: contain;
+}
+
+.player video::cue {
+  background: rgba(11, 11, 12, 0.72);
+  color: var(--text);
+}
+
+.player:fullscreen {
+  border-radius: 0;
+}
+
+.player[data-idle="true"] {
+  cursor: none;
+}
+
+.player__start {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+  padding-left: 4px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text);
+  transition: scale 0.18s var(--ease);
+}
+
+.player__start:hover {
+  scale: 1.05;
+}
+
+.player__bar {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 18px var(--gutter) 15px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--rule);
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: var(--r-pill);
+  transition: opacity 0.25s var(--ease);
 }
 
-.watch-brand {
-  flex: 1;
-  text-align: center;
-  font-family: var(--font-display), Georgia, serif;
-  font-weight: 400;
-  font-style: italic;
-  font-size: 1.7rem;
-  line-height: 1;
-  color: var(--ink);
+.player[data-idle="true"] .player__bar:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
 }
 
-.watch-back, .watch-logout {
-  padding: 3px 0;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid transparent;
-  border-radius: 0;
-  color: var(--ink-3);
-  font-size: 0.62rem;
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: color 0.16s var(--ease), border-color 0.16s var(--ease);
-}
-.watch-back:hover { color: var(--ink); border-bottom-color: var(--rose); }
-.watch-logout:hover { color: var(--danger); border-bottom-color: var(--danger); }
-
-/* Layout ------------------------------------------------------------------ */
-.watch-main {
+.player__key {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 272px;
-  grid-template-areas:
-    "player details"
-    "comments details";
-  grid-template-rows: auto 1fr;
-  align-items: start;
-  gap: 44px;
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 40px var(--gutter) 0;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  transition: background-color 0.15s var(--ease);
 }
 
-.watch-player-panel { grid-area: player; }
-.watch-details-panel { grid-area: details; }
-.watch-comments-panel { grid-area: comments; }
-
-/* Projection -------------------------------------------------------------- */
-.watch-player {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  background: #000;
-  border: 1px solid var(--frame);
-  border-radius: var(--r-box);
-  overflow: hidden;
+.player__key:hover {
+  background: var(--tint-strong);
 }
 
-.watch-player-placeholder {
+.player__time {
+  padding: 0 8px 0 4px;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.player__time span {
+  color: var(--muted);
+}
+
+.player__seek {
+  --played: 0%;
+  min-width: 40px;
+  height: 20px;
+  flex: 1;
+  margin: 0 6px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.player__seek:disabled {
+  visibility: hidden;
+}
+
+.player__seek::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--played), rgba(242, 242, 243, 0.25) var(--played));
+}
+
+.player__seek::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(242, 242, 243, 0.25);
+}
+
+.player__seek::-moz-range-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.player__seek::-webkit-slider-thumb {
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  appearance: none;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.player__seek::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+/* Subtitles menu opens upward, out of the bar. */
+.player .select__button {
+  font-size: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .player .select__pop {
+    top: auto;
+    bottom: calc(100% + 12px);
+  }
+}
+
+@media (max-width: 519px) {
+  .player__bar {
+    right: 6px;
+    bottom: 6px;
+    left: 6px;
+    gap: 0;
+  }
+
+  .player__time span {
+    display: none;
+  }
+
+  .player__seek {
+    margin: 0 2px;
+  }
+}
+
+/* Before the stream is playable. */
+.watch__wait {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: clamp(18px, 4vw, 40px);
+  background: var(--surface);
+}
+
+.watch__wait-state {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 26px;
-  text-align: center;
-  background: var(--bg-2);
-  color: var(--ink-3);
-  font-size: 0.66rem;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-}
-.watch-player-placeholder::before {
-  content: "";
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--rule-strong);
-  border-top-color: var(--rose);
-  border-radius: 50%;
-  animation: spin 0.9s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-
-.watch-status { padding: 18px var(--gutter); color: var(--ink-2); font-size: 0.92rem; font-style: italic; }
-.watch-status-error {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 2px 0 2px 14px;
-  border-left: 2px solid var(--danger);
-  color: var(--danger);
-  font-style: normal;
-}
-
-/* The entry --------------------------------------------------------------- */
-.watch-details-panel {
-  position: sticky;
-  top: 104px;
-  height: fit-content;
-  padding: 22px;
-  background: var(--bg-2);
-  border: 1px solid var(--frame);
-  border-top: 2px solid var(--oxblood);
-  border-radius: var(--r-box);
-}
-
-.watch-cover-wrap { margin-bottom: 22px; }
-.watch-cover {
-  width: 100%;
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
-  background: var(--bg);
-  border: 1px solid var(--frame);
-  border-radius: var(--r-frame);
-}
-.watch-cover-fallback { background: var(--bg); }
-
-.watch-meta .watch-title {
-  font-family: var(--font-display), Georgia, serif;
-  font-size: 1.62rem;
-  font-style: italic;
-  line-height: 1.12;
-  margin-bottom: 14px;
-}
-
-.watch-meta-line {
-  margin-bottom: 7px;
-  font-size: 0.62rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--ink-3);
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
-.watch-summary {
-  margin: 20px 0;
-  font-size: 0.9rem;
-  font-style: italic;
-  line-height: 1.7;
-  color: var(--ink-2);
-  /* Synopses from archive.org are occasionally essay-length. */
-  display: -webkit-box;
-  -webkit-line-clamp: 12;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.watch-credit {
-  padding: 11px 0;
-  border-top: 1px solid var(--rule);
-  /* separates one credit from the next; the first needs no rule */
-  font-family: var(--font-display), Georgia, serif;
-  font-size: 0.98rem;
-  color: var(--ink-2);
-}
-.watch-credit:first-of-type { border-top: 0; padding-top: 4px; }
-
-.watch-credit strong {
-  display: block;
-  margin-bottom: 3px;
-  font-family: var(--font-sans), sans-serif;
-  font-size: 0.56rem;
-  font-weight: 500;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-
-/* Remarks ----------------------------------------------------------------- */
-.watch-comments-panel {
-  padding: 26px;
-  background: var(--bg-2);
-  border: 1px solid var(--frame);
-  border-radius: var(--r-box);
-}
-
-.watch-comments-panel h2 {
-  margin-bottom: 26px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--rule-strong);
-  font-family: var(--font-display), Georgia, serif;
-  font-size: 1.02rem;
-  font-weight: 400;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-}
-
-.watch-comment-form { display: flex; flex-direction: column; gap: 16px; margin-bottom: 38px; }
-
-.watch-comment-form textarea {
-  width: 100%;
-  min-height: 74px;
-  padding: 0 0 10px;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--rule-strong);
-  border-radius: 0;
-  color: var(--ink);
-  font-size: 0.95rem;
-  line-height: 1.65;
-  resize: vertical;
-  transition: border-color 0.16s var(--ease);
-}
-.watch-comment-form textarea::placeholder { color: var(--ink-3); font-style: italic; }
-.watch-comment-form textarea:focus { outline: none; border-bottom-color: var(--oxblood-hi); }
-
-.watch-comment-form button {
-  align-self: flex-start;
-  padding: 11px 26px;
-  background: var(--oxblood);
-  border: 0;
-  border-radius: 0;
-  color: var(--ink);
-  font-size: 0.62rem;
+.watch__wait-title {
+  font-size: clamp(1.375rem, 3.4vw, 2.125rem);
   font-weight: 600;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
 }
-.watch-comment-form button:hover:not(:disabled) { background: var(--oxblood-hi); }
-.watch-comment-form button:disabled { opacity: 0.35; cursor: not-allowed; }
 
-.watch-comment-list { display: flex; flex-direction: column; }
-
-.watch-comment {
-  padding: 20px 0;
-  border-top: 1px solid var(--rule);
-  animation: riseIn 0.3s var(--ease) both;
+.watch__wait-note {
+  max-width: 46ch;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
-.watch-comment:first-child { border-top: 0; padding-top: 0; }
 
-.watch-comment-author {
-  margin-bottom: 7px;
-  font-size: 0.58rem;
+.watch__meter {
+  --done: 0%;
+  display: block;
+  width: 100%;
+  height: 3px;
+  margin-top: 10px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--done), var(--line-strong) var(--done));
+  transition: background 0.4s;
+}
+
+.watch__progress {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- Details */
+
+.watch__details {
+  display: grid;
+  max-width: 68rem;
+  margin: clamp(32px, 5vw, 56px) auto 0;
+  grid-template-columns: minmax(0, 1fr) clamp(140px, 18vw, 216px);
+  gap: clamp(24px, 6vw, 80px);
+  align-items: start;
+}
+
+.watch__text h1 {
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+
+.watch__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 1.2em;
+  margin-top: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.watch__genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.watch__genres li {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-size: 0.75rem;
   font-weight: 500;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--ink-3);
 }
-.watch-comment p:not(.watch-comment-author) {
-  font-family: var(--font-display), Georgia, serif;
-  font-size: 1.04rem;
+
+.watch__summary {
+  max-width: 62ch;
+  margin-top: 24px;
+  font-size: 1.0625rem;
   line-height: 1.6;
-  color: var(--ink);
-  word-break: break-word;
 }
 
-.watch-empty { padding: 26px 0; color: var(--ink-3); font-size: 0.94rem; font-style: italic; }
+.watch__credits {
+  max-width: 44rem;
+  margin-top: 32px;
+  border-top: 1px solid var(--line);
+}
 
-/* Responsive -------------------------------------------------------------- */
-@media (max-width: 1040px) {
-  .watch-main {
+.watch__credits > div {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.watch__credits dt {
+  color: var(--muted);
+}
+
+@media (max-width: 639px) {
+  .watch__details {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "player" "details" "comments";
-    gap: 36px;
   }
-  .watch-details-panel { position: static; }
-  .watch-cover-wrap { max-width: 190px; }
+
+  .watch__cover {
+    width: 132px;
+    order: -1;
+  }
+
+  .watch__credits > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
 }
 
-@media (max-width: 680px) {
-  .watch-header { padding: 14px 20px 12px; gap: 12px; }
-  .watch-brand { font-size: 1.28rem; }
-  .watch-main { padding: 28px 20px 0; }
-  .watch-cover-wrap { max-width: 148px; }
-  .watch-comment-form button { width: 100%; }
+/* --------------------------------------------------------------- Comments */
+
+.watch__comments {
+  max-width: 68rem;
+  margin: clamp(40px, 6vw, 72px) auto 0;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
 }
 
-.watch-progress { margin-top: 10px; font-size: 0.74rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
-.watch-retry {
-  padding: 8px 18px;
-  background: transparent;
-  border: 1px solid var(--frame);
-  border-radius: var(--r-box);
-  color: var(--ink);
-  font-size: 0.66rem;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  cursor: pointer;
+.watch__comments h2 {
+  font-size: 1.375rem;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
 }
-.watch-retry:hover { border-color: var(--rose); }
-.watch-comment-author a:hover { color: var(--rose); }
-.watch-comment-date { color: var(--ink-3); font-weight: 400; letter-spacing: 0; text-transform: none; }
-.watch-page .app-footer { margin-top: 48px; }
+
+.watch__comments form {
+  display: grid;
+  max-width: 44rem;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.watch__comment-send {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.watch__comment-list {
+  max-width: 44rem;
+  margin-top: 36px;
+}
+
+.watch__comment-list article {
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.watch__byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  font-size: 0.8125rem;
+}
+
+.watch__byline a {
+  font-weight: 600;
+}
+
+.watch__byline time {
+  color: var(--muted);
+}
+
+.watch__comment-body {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.watch__quiet {
+  color: var(--muted);
+}
+
+/* -- More accent (film page) -----------------------------------------------
+   The play button, the scrubber and the way back carry the accent. */
+
+.player__start.glass::before {
+  background: var(--accent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.player__start {
+  color: var(--bg);
+}
+
+.player__start:hover.glass::before {
+  background: #6ba1ff;
+}
+
+.player__seek::-webkit-slider-thumb {
+  background: var(--accent);
+}
+
+.player__seek::-moz-range-thumb {
+  background: var(--accent);
+}
+
+.watch__back {
+  color: var(--accent);
+}

@@ -59,9 +59,8 @@ services:
         aliases:
           - archive.org
           - sepiasearch.org
-          - video.blender.org
-          - peertube.debian.social
-          - framatube.org
+          - videos.domainepublic.net
+          - fedi.video
           - www.omdbapi.com
           - api.themoviedb.org
           - api.opensubtitles.com

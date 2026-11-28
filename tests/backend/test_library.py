@@ -46,8 +46,11 @@ def test_INTRO_9_LIB_4_LIB_6_search_queries_two_legal_sources(user):
     queried = {e["host"] for e in fake_log() if e["path"].startswith(("/advancedsearch", "/api/v1/search"))}
     assert queried <= LEGAL_VIDEO_SOURCES
     # The PeerTube index is only asked about trusted instances.
-    pt_hosts = {q.split("host=")[1].split("&")[0] for q in (e["query"] for e in fake_log() if e["host"] == "sepiasearch.org")}
+    pt_queries = [e["query"] for e in fake_log() if e["host"] == "sepiasearch.org"]
+    pt_hosts = {q.split("host=")[1].split("&")[0] for q in pt_queries}
     assert pt_hosts <= LEGAL_VIDEO_SOURCES
+    # Films only: a talk on a trusted instance never reaches the library.
+    assert pt_queries and all("categoryOneOf=2" in q for q in pt_queries)
 
 
 def test_INTRO_1_LIB_7_LIB_11_LIB_12_LIB_13_LIB_14_results_carry_thumbnail_data(user):
@@ -60,7 +63,7 @@ def test_INTRO_1_LIB_7_LIB_11_LIB_12_LIB_13_LIB_14_results_carry_thumbnail_data(
     assert aurora["imdb_rating"] == 5.0  # fixed in the OMDb fixture
     assert aurora["thumbnail"] == "https://archive.org/services/img/aurora-harbor-1931"
     peertube = titles["Harbor Lights Open Movie"]
-    assert peertube["year"] == 2015 and peertube["thumbnail"].startswith("https://video.blender.org/")
+    assert peertube["year"] == 2015 and peertube["thumbnail"].startswith("https://videos.domainepublic.net/")
     assert peertube["imdb_rating"] is None  # "if available": no OMDb entry
     for movie in data["results"]:
         assert {"id", "source", "title", "year", "imdb_rating", "thumbnail", "watched"} <= set(movie)

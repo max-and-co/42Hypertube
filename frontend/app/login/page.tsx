@@ -3,17 +3,15 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "../components/Link";
-import "./login.css";
+import AuthShell from "../components/AuthShell";
 import { useLanguage } from "../i18n/LanguageContext";
 import { getSessionUser, sendForm } from "../lib/api";
 import { localize } from "../lib/messages";
-import SiteHeader from "../components/SiteHeader";
-import SiteFooter from "../components/SiteFooter";
 
 export default function Login() {
   const [identifier, setIdentifier] = useState("");
-  const [password, setPassword]     = useState("");
-  const [error, setError]           = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const router = useRouter();
   const { t } = useLanguage();
@@ -46,92 +44,63 @@ export default function Login() {
   };
 
   return (
-    <div className="page-shell">
-      {/* Signed-in visitors are sent to the library, whose header has the logout. */}
-      <SiteHeader signedIn={false} />
-      <main className="login-page">
-        <div className="login-card f1">
-          <div className="login-header">
-            <p className="eyebrow f2">✦ &nbsp; ANNO DOMINI MMXXV &nbsp; ✦</p>
-            <h1 className="brand metallic flicker f2">LUMIÈRE</h1>
-            <p className="subtitle f3">Pictures &amp; Entertainment</p>
-            <hr className="divider f3" />
-          </div>
+    // Signed-in visitors are sent to the library, whose header has the logout.
+    <AuthShell viewer={false} title={t("login.title")} lede={t("login.lede")}>
+      {error && <p className="notice" role="alert" data-testid="login-error">{localize(error, t)}</p>}
 
-          <p className="section-label f3">{t("login.section")}</p>
-
-          {error && <p className="error-msg" role="alert" data-testid="login-error">⚠ {localize(error, t)}</p>}
-
-          <form onSubmit={handleLogin} className="login-form" noValidate>
-            <div className="field f4">
-              <label className="field-label" htmlFor="login-identifier">{t("login.username-label")}</label>
-              <input
-                id="login-identifier"
-                data-testid="login-identifier"
-                type="text"
-                className="field-input"
-                placeholder={t("login.username-placeholder")}
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                maxLength={254}
-                autoComplete="username"
-                required
-              />
-            </div>
-
-            <div className="field f5">
-              <label className="field-label" htmlFor="login-password">{t("login.password-label")}</label>
-              <input
-                id="login-password"
-                data-testid="login-password"
-                type="password"
-                className="field-input"
-                placeholder="· · · · · · · ·"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                maxLength={128}
-                autoComplete="current-password"
-                required
-              />
-            </div>
-
-            <div className="forgot-row f5">
-              <Link href="/forgot-password" className="forgot-link" data-testid="forgot-password-link">
-                {t("login.forgot")}
-              </Link>
-            </div>
-
-            <div className="f6">
-              <button type="submit" className="submit-btn" disabled={submitting} data-testid="login-submit">
-                {t("login.submit")}
-              </button>
-            </div>
-          </form>
-
-          <hr className="divider oauth-divider f6" />
-
-          <p className="oauth-label f6">{t("login.oauth-label")}</p>
-
-          <div className="oauth-buttons f6">
-            <a href="/api/oauth/42/login" className="oauth-btn" data-testid="oauth-42">
-              42 Network
-            </a>
-            <a href="/api/oauth/github/login" className="oauth-btn" data-testid="oauth-github">
-              GitHub
-            </a>
-          </div>
-
-          <hr className="divider footer-divider" />
-
-          <p className="register-text f6">
-            {t("login.no-membership")}{" "}
-            <Link href="/register" className="register-link">
-              {t("login.enrol")}
-            </Link>
-          </p>
+      <form onSubmit={handleLogin} noValidate>
+        <div className="field">
+          <label htmlFor="login-identifier">{t("login.identifier")}</label>
+          <input
+            id="login-identifier"
+            data-testid="login-identifier"
+            type="text"
+            className="input"
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            maxLength={254}
+            autoComplete="username"
+            autoCapitalize="none"
+            required
+          />
         </div>
-      </main>
-      <SiteFooter signedIn={false} />
-    </div>
+
+        <div className="field">
+          <div className="auth__row">
+            <label htmlFor="login-password" className="field__label">{t("login.password")}</label>
+            <Link href="/forgot-password" className="text-link hint" data-testid="forgot-password-link">
+              {t("login.forgot")}
+            </Link>
+          </div>
+          <input
+            id="login-password"
+            data-testid="login-password"
+            type="password"
+            className="input"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            maxLength={128}
+            autoComplete="current-password"
+            required
+          />
+        </div>
+
+        <button type="submit" className="btn btn--block" disabled={submitting} data-testid="login-submit">
+          {t("login.submit")}
+        </button>
+      </form>
+
+      <p className="auth__or label">{t("login.oauth")}</p>
+
+      <div className="auth__pair">
+        <a href="/api/oauth/42/login" className="btn btn--quiet" data-testid="oauth-42">42</a>
+        <a href="/api/oauth/github/login" className="btn btn--quiet" data-testid="oauth-github">GitHub</a>
+      </div>
+
+      <p className="auth__foot">
+        {t("login.new")}{" "}
+        <Link href="/register" className="text-link">{t("login.create")}</Link>
+      </p>
+    </AuthShell>
   );
 }

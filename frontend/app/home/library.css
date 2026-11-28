@@ -1,0 +1,545 @@
+/* Library: search in the header, a row of filter pills, then the films. */
+
+.search {
+  display: flex;
+  width: 100%;
+  max-width: 460px;
+  align-items: center;
+  border-radius: 999px;
+  background: rgba(11, 11, 12, 0.5);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition: box-shadow 0.15s var(--ease);
+}
+
+.search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
+}
+
+.search input {
+  min-width: 0;
+  flex: 1;
+  height: 38px;
+  padding: 0 4px 0 16px;
+  background: transparent;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.search input:focus-visible {
+  outline: none;
+}
+
+.search input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search button {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+  transition: color 0.15s var(--ease);
+}
+
+.search button:hover {
+  color: var(--text);
+}
+
+/* ---------------------------------------------------------------- Filters
+   A row of pills under the heading. The order is one split pill (field |
+   direction); genre and source open lists; years and grade share a small
+   glass form. A pill that filters something is filled. On a phone the row
+   scrolls sideways and every list or form is a bottom sheet. */
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* One pill: a hairline capsule, the page's sans, quiet until set. */
+.pills .select {
+  flex: none;
+}
+
+.pills .select__button,
+.pill {
+  display: inline-flex;
+  width: auto;
+  height: 36px;
+  min-height: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 0 16px;
+  border-radius: 999px;
+  background: rgba(242, 242, 243, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.15s var(--ease), box-shadow 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.pills .select__button:hover,
+.pills .select__button[aria-expanded="true"],
+.pill:hover,
+.pill[aria-expanded="true"] {
+  background: var(--tint-strong);
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+
+.pills .select__chevron,
+.pill__chevron {
+  flex: none;
+  color: currentColor;
+  opacity: 0.6;
+  transition: rotate 0.18s var(--ease);
+}
+
+.pill[aria-expanded="true"] .pill__chevron {
+  rotate: 180deg;
+}
+
+/* Set: filled. */
+.pills .is-set .select__button,
+.pill.is-set {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--bg);
+}
+
+.pills .is-set .select__button:hover,
+.pill.is-set:hover {
+  background: #6ba1ff;
+}
+
+/* The order: one capsule, the field on the left, the direction on the
+   right, a hairline between them. */
+.pill-split {
+  display: inline-flex;
+  flex: none;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.pill-split .select__button {
+  box-shadow: none;
+  border-radius: 999px 0 0 999px;
+  padding-right: 12px;
+}
+
+.pill-split .select__button:hover,
+.pill-split .select__button[aria-expanded="true"] {
+  box-shadow: none;
+}
+
+.pill-split .pill-split__dir {
+  border-left: 1px solid var(--line-strong);
+}
+
+.pill-split .pill-split__dir .select__button {
+  width: 40px;
+  justify-content: center;
+  padding: 0 2px 0 0;
+  border-radius: 0 999px 999px 0;
+}
+
+.pill-split__dir .select__chevron {
+  display: none;
+}
+
+.pills__gap {
+  width: 6px;
+}
+
+.pills__clear {
+  height: 36px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 0.3em;
+  transition: color 0.15s var(--ease);
+}
+
+.pills__clear:hover {
+  color: var(--text);
+}
+
+/* ----- Years and grade: a small glass form under its pill. */
+
+.range {
+  position: relative;
+  flex: none;
+}
+
+.range__scrim,
+.range__head {
+  display: none;
+}
+
+.range__pop.glass {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 60;
+  display: grid;
+  gap: 14px;
+  width: 320px;
+  padding: 16px;
+  border-radius: 14px;
+  color: var(--text);
+  animation: rise 0.16s var(--ease);
+}
+
+.range__pop[data-open="false"] {
+  display: none;
+}
+
+.range__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.range__wide {
+  grid-column: 1 / -1;
+}
+
+.range__fields label {
+  white-space: nowrap;
+}
+
+.range__fields .input {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.range__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 639px) {
+  /* One line that scrolls sideways; the lists and the form are sheets,
+     fixed to the screen, so the scrolling row does not clip them. */
+  .pills {
+    flex-wrap: nowrap;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 2px var(--gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pills .select__button,
+  .pill {
+    height: 40px;
+  }
+
+  .range {
+    position: static;
+  }
+
+  .range__scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 59;
+    display: block;
+    background: rgba(0, 0, 0, 0.55);
+    animation: fade 0.2s;
+  }
+
+  .range__pop.glass {
+    position: fixed;
+    inset: auto 8px 8px 8px;
+    width: auto;
+    gap: 16px;
+    padding: 18px 20px 20px;
+    border-radius: 20px;
+    animation: sheet 0.24s var(--ease);
+  }
+
+  .range__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .range__head h2 {
+    font-size: 1.125rem;
+    line-height: 1.2;
+  }
+
+  .range__fields .input {
+    min-height: 44px;
+  }
+
+  .range__actions .btn {
+    min-height: 44px;
+    flex: 1;
+  }
+}
+
+/* ---------------------------------------------------------------- Results */
+
+.library__results {
+  margin-top: clamp(24px, 3vw, 36px);
+}
+
+.library__count {
+  min-height: 1.4em;
+  margin-bottom: 18px;
+  gap: 0.35em;
+  font-variant-numeric: tabular-nums;
+}
+
+.library__count strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.library__sentinel {
+  height: 1px;
+}
+
+.library__next {
+  justify-content: center;
+  padding: 36px 0 0;
+}
+
+.library__empty {
+  max-width: 34rem;
+  padding: clamp(24px, 6vw, 72px) 0;
+}
+
+.library__empty h2 {
+  font-size: 1.5rem;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.library__empty p {
+  margin-top: 10px;
+  color: var(--muted);
+}
+
+.film-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: clamp(28px, 3vw, 40px) clamp(14px, 1.8vw, 24px);
+  transition: opacity 0.2s var(--ease);
+}
+
+.library__results[aria-busy="true"] .film-grid {
+  opacity: 0.45;
+}
+
+.film {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.film__plate {
+  position: relative;
+}
+
+.film .plate,
+.film .plate__img {
+  transition: opacity 0.35s var(--ease), filter 0.2s var(--ease), background-color 0.2s var(--ease);
+}
+
+.film:hover .plate {
+  background: var(--raised);
+}
+
+.film:hover .plate__img {
+  filter: grayscale(1) contrast(1.06) brightness(1.12);
+}
+
+/* Watched: the cover steps back and carries the accent mark. */
+.film[data-watched="true"] .plate {
+  opacity: 0.45;
+}
+
+.film__seen {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.film__body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.film__title {
+  font-size: 0.9375rem;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* The title link is stretched over the whole card. */
+.film__title a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.film__title a:focus-visible {
+  outline: none;
+}
+
+.film__title a:focus-visible::after {
+  border-radius: var(--r-surface);
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.film__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.8em;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.film__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  margin-top: 7px;
+  font-size: 0.75rem;
+}
+
+/* A cover comes into colour while its card crosses the middle of the
+   screen, and goes back to grey as it leaves. */
+.film .plate__img {
+  filter: grayscale(1) contrast(1.06);
+  transition: opacity 0.35s var(--ease), filter 0.7s var(--ease);
+}
+
+.film[data-in-view="true"] .plate__img {
+  filter: grayscale(0) contrast(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .film .plate__img {
+    transition: opacity 0.35s var(--ease);
+  }
+}
+
+/* One hairline pill that says the state and flips it, above the stretched
+   title link. Watched: the dot fills with the accent. */
+.film__toggle {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px 0 9px;
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 0.15s var(--ease), box-shadow 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+
+.film__toggle:hover {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text);
+}
+
+.film__toggle-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  transition: background-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+
+.film__toggle[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.film__toggle[aria-pressed="true"] .film__toggle-dot {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.film--ghost .plate {
+  animation: ghost 1.4s ease-in-out infinite alternate;
+}
+
+.film--ghost .plate::after {
+  display: none;
+}
+
+@keyframes ghost {
+  from { opacity: 0.35; }
+  to { opacity: 0.8; }
+}
+
+@media (max-width: 719px) {
+  .film-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* -- More accent (library) -------------------------------------------------
+   A hovered pill and a hovered film take the accent; a hovered cover also
+   comes into colour, wherever it is on the screen. */
+
+.pills .select__button:hover,
+.pills .select__button[aria-expanded="true"],
+.pill:hover,
+.pill[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.film:hover .plate::after {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.film:hover .plate__img {
+  filter: grayscale(0) contrast(1);
+}
+
+.film:hover .film__title {
+  color: var(--accent);
+}

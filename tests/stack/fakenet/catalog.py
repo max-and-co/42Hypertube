@@ -93,19 +93,21 @@ ARCHIVE_DOCS += [
 # ── PeerTube (SepiaSearch index) ──────────────────────────────────────────────
 _PT_ROWS = [
     # host, uuid, name, views, duration s, category (id, label), licence id, published
-    ("video.blender.org", "11111111-aaaa-4aaa-8aaa-000000000001", "Harbor Lights Open Movie", 54000, 720, (2, "Films"), 1, "2015-03-01"),
-    ("video.blender.org", "11111111-aaaa-4aaa-8aaa-000000000002", "Moss Giants", 47000, 800, (2, "Films"), 2, "2017-06-01"),
-    ("video.blender.org", "11111111-aaaa-4aaa-8aaa-000000000003", "Pixel Garden", 39000, 660, (2, "Films"), 1, "2019-09-01"),
-    ("video.blender.org", "11111111-aaaa-4aaa-8aaa-000000000004", "Short Spark", 99000, 90, (2, "Films"), 1, "2020-01-01"),
-    ("peertube.debian.social", "22222222-bbbb-4bbb-8bbb-000000000001", "Kernel Keynote", 21000, 2400, (15, "Science & Technology"), 2, "2021-08-01"),
-    ("peertube.debian.social", "22222222-bbbb-4bbb-8bbb-000000000002", "Quilt of Packages", 18000, 1800, (15, "Science & Technology"), 2, "2022-08-01"),
-    ("peertube.debian.social", "22222222-bbbb-4bbb-8bbb-000000000003", "Harbor of Mirrors Talk", 15000, 1500, (15, "Science & Technology"), 1, "2018-08-01"),
-    ("framatube.org", "33333333-cccc-4ccc-8ccc-000000000001", "Libre Comedy Hour", 26000, 3600, (9, "Comedy"), 5, "2016-02-01"),
-    ("framatube.org", "33333333-cccc-4ccc-8ccc-000000000002", "Orchard of Commons", 12000, 1200, (2, "Films"), 7, "2014-02-01"),
-    ("framatube.org", "33333333-cccc-4ccc-8ccc-000000000003", "Velour Documentary", 8000, 900, (2, "Films"), 3, "2013-02-01"),
+    ("videos.domainepublic.net", "11111111-aaaa-4aaa-8aaa-000000000001", "Harbor Lights Open Movie", 54000, 720, (2, "Films"), 1, "2015-03-01"),
+    ("videos.domainepublic.net", "11111111-aaaa-4aaa-8aaa-000000000002", "Moss Giants", 47000, 800, (2, "Films"), 2, "2017-06-01"),
+    ("videos.domainepublic.net", "11111111-aaaa-4aaa-8aaa-000000000003", "Pixel Garden", 39000, 660, (2, "Films"), 1, "2019-09-01"),
+    ("videos.domainepublic.net", "11111111-aaaa-4aaa-8aaa-000000000004", "Short Spark", 99000, 90, (2, "Films"), 1, "2020-01-01"),
+    ("fedi.video", "22222222-bbbb-4bbb-8bbb-000000000001", "Kernel Keynote", 21000, 2400, (2, "Films"), 2, "2021-08-01"),
+    ("fedi.video", "22222222-bbbb-4bbb-8bbb-000000000002", "Quilt of Packages", 18000, 1800, (2, "Films"), 2, "2022-08-01"),
+    ("fedi.video", "22222222-bbbb-4bbb-8bbb-000000000003", "Harbor of Mirrors Talk", 15000, 1500, (2, "Films"), 1, "2018-08-01"),
+    ("videos.domainepublic.net", "33333333-cccc-4ccc-8ccc-000000000001", "Libre Comedy Hour", 26000, 3600, (9, "Comedy"), 5, "2016-02-01"),
+    ("videos.domainepublic.net", "33333333-cccc-4ccc-8ccc-000000000002", "Orchard of Commons", 12000, 1200, (2, "Films"), 7, "2014-02-01"),
+    ("videos.domainepublic.net", "33333333-cccc-4ccc-8ccc-000000000003", "Velour Documentary", 8000, 900, (2, "Films"), 3, "2013-02-01"),
+    # A talk on a trusted instance (not in the Films category): must never be shown.
+    ("fedi.video", "22222222-bbbb-4bbb-8bbb-000000000009", "Harbor Keynote Talk", 30000, 2400, (15, "Science & Technology"), 2, "2023-08-01"),
     # Untrusted host / unknown licence: must never be shown.
     ("pony.tube", "44444444-dddd-4ddd-8ddd-000000000001", "Harbor Pony Movie 2017", 500000, 5400, (2, "Films"), 7, "2017-01-01"),
-    ("framatube.org", "33333333-cccc-4ccc-8ccc-000000000009", "All Rights Reserved Harbor", 400000, 5400, (2, "Films"), None, "2020-01-01"),
+    ("videos.domainepublic.net", "33333333-cccc-4ccc-8ccc-000000000009", "All Rights Reserved Harbor", 400000, 5400, (2, "Films"), None, "2020-01-01"),
 ]
 
 PEERTUBE_VIDEOS = []

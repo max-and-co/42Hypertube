@@ -37,7 +37,7 @@ ARCHIVE_UPLOADED_BEFORE = "2020-01-01"
 PEERTUBE_TRUSTED_HOSTS = tuple(
     host.strip().lower()
     for host in os.getenv(
-        "PEERTUBE_TRUSTED_HOSTS", "video.blender.org,peertube.debian.social,framatube.org"
+        "PEERTUBE_TRUSTED_HOSTS", "videos.domainepublic.net,fedi.video"
     ).split(",")
     if host.strip()
 )

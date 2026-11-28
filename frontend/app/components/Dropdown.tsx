@@ -2,7 +2,9 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-export type DropdownOption = { value: string; label: string };
+// `label` is the option's accessible name. `text`, when given, is what is
+// shown in its place (a friendlier wording of the same choice).
+export type DropdownOption = { value: string; label: string; text?: string };
 
 type Props = {
   value: string;
@@ -10,15 +12,19 @@ type Props = {
   onChange: (value: string) => void;
   ariaLabel?: string;
   labelledBy?: string;
+  /** Names the control inside the button, before the value, so the value is read out too. */
+  prefix?: string;
+  /** Shown in the button in place of the selected option (which stays in it for screen readers). */
+  display?: React.ReactNode;
   className?: string;
   align?: "left" | "right";
   testId?: string;
 };
 
-// A themed replacement for <select>: the native list is drawn by the OS
-// (white on macOS) and cannot be styled. Keyboard: arrows, Home/End,
+// A replacement for <select>: the native list is drawn by the OS and cannot
+// be glass, or a bottom sheet on a phone. Keyboard: arrows, Home/End,
 // Enter/Space to pick, Escape to close, first letter to jump.
-export default function Dropdown({ value, options, onChange, ariaLabel, labelledBy, className = "", align = "left", testId }: Props) {
+export default function Dropdown({ value, options, onChange, ariaLabel, labelledBy, prefix, display, className = "", align = "left", testId }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -111,11 +117,11 @@ export default function Dropdown({ value, options, onChange, ariaLabel, labelled
   };
 
   return (
-    <div ref={rootRef} className={`dropdown ${open ? "is-open" : ""} ${className}`} onKeyDown={onKeyDown}>
+    <div ref={rootRef} className={`select ${className}`} onKeyDown={onKeyDown}>
       <button
         ref={buttonRef}
         type="button"
-        className="dropdown-button"
+        className="select__button"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
@@ -124,36 +130,54 @@ export default function Dropdown({ value, options, onChange, ariaLabel, labelled
         data-testid={testId}
         onClick={() => (open ? setOpen(false) : openList())}
       >
-        <span className="dropdown-value">{selected?.label}</span>
-        <svg className="dropdown-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        {prefix && <span className="select__prefix">{prefix} </span>}
+        {display ?? selected?.text ? (
+          <>
+            <span aria-hidden="true">{display ?? selected?.text}</span>
+            <span className="sr-only">{selected?.label}</span>
+          </>
+        ) : (
+          <span>{selected?.label}</span>
+        )}
+        <svg className="select__chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
       {open && (
-        <ul
-          ref={listRef}
-          id={listId}
-          role="listbox"
-          className={`dropdown-list dropdown-list-${align}`}
-          aria-activedescendant={`${listId}-${active}`}
-          tabIndex={-1}
-        >
-          {options.map((option, index) => (
-            <li
-              key={option.value}
-              id={`${listId}-${index}`}
-              data-index={index}
-              role="option"
-              aria-selected={option.value === value}
-              className={`dropdown-option${index === active ? " is-active" : ""}${option.value === value ? " is-selected" : ""}`}
-              onMouseEnter={() => setActive(index)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(index)}
+        <>
+          {/* Phones only: the list is a sheet, and this dims the page behind it. */}
+          <div className="select__scrim" onClick={() => setOpen(false)} />
+          <div className={`select__pop glass${align === "right" ? " select__pop--right" : ""}`}>
+            <ul
+              ref={listRef}
+              id={listId}
+              role="listbox"
+              className="select__list"
+              aria-label={ariaLabel ?? prefix}
+              aria-labelledby={labelledBy}
+              aria-activedescendant={`${listId}-${active}`}
+              tabIndex={-1}
             >
-              {option.label}
-            </li>
-          ))}
-        </ul>
+              {options.map((option, index) => (
+                <li
+                  key={option.value}
+                  id={`${listId}-${index}`}
+                  data-index={index}
+                  role="option"
+                  aria-selected={option.value === value}
+                  aria-label={option.text ? option.label : undefined}
+                  className={`select__option${index === active ? " is-active" : ""}`}
+                  onMouseEnter={() => setActive(index)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(index)}
+                >
+                  <span className="dot" aria-hidden="true" />
+                  {option.text ?? option.label}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
       )}
     </div>
   );

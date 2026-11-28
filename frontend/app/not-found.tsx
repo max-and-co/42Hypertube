@@ -1,35 +1,37 @@
 "use client";
 
-import Link from "./components/Link";
 import { useEffect, useState } from "react";
-import "./settings/settings.css";
+import "./settings/account.css";
+import Link from "./components/Link";
+import SiteHeader, { type Viewer } from "./components/SiteHeader";
+import SiteFooter from "./components/SiteFooter";
 import { useLanguage } from "./i18n/LanguageContext";
 import { getSessionUser } from "./lib/api";
-import SiteHeader from "./components/SiteHeader";
-import SiteFooter from "./components/SiteFooter";
 
-// Unknown URLs get the site's own page (header, main, footer, translated)
-// instead of Next's bare default. The HTTP status stays 404.
+// Unknown addresses get the site's own page (header, main, footer,
+// translated) instead of Next's bare default.
 export default function NotFound() {
   const { t } = useLanguage();
-  const [signedIn, setSignedIn] = useState(false);
+  const [viewer, setViewer] = useState<Viewer>(false);
+  const signedIn = Boolean(viewer);
 
   useEffect(() => {
-    getSessionUser().then((user) => setSignedIn(Boolean(user)));
+    getSessionUser().then((user) => setViewer(user ?? false));
   }, []);
 
   return (
-    <div className="page-shell">
-      <SiteHeader signedIn={signedIn} />
-      <main className="settings-page">
-        <div className="settings-card f1" data-testid="not-found">
-          <p className="section-label">404</p>
-          <p className="search-empty">{t("notfound.text")}</p>
-          <div className="back-link-wrap">
-            <Link href={signedIn ? "/home" : "/login"} className="back-link">
-              {signedIn ? t("settings.return-home") : t("notfound.to-login")}
+    <div className="shell">
+      <SiteHeader viewer={viewer} />
+      <main>
+        <div className="lone" data-testid="not-found">
+          <p className="lone__code">404</p>
+          <h1>{t("notfound.title")}</h1>
+          <p>{t("notfound.text")}</p>
+          <p>
+            <Link href={signedIn ? "/home" : "/login"} className="btn btn--quiet btn--small">
+              {signedIn ? t("notfound.to-library") : t("notfound.to-login")}
             </Link>
-          </div>
+          </p>
         </div>
       </main>
       <SiteFooter signedIn={signedIn} />
