@@ -9,6 +9,7 @@ import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter";
 import FilterPills, { DEFAULT_FILTERS, type Filters } from "./Filters";
 import FilmCard, { type DiscoverMovie } from "./FilmCard";
+import ContinueRow from "./ContinueRow";
 
 type DiscoverResponse = {
   page: number;
@@ -241,6 +242,9 @@ export default function Home() {
           <h1>{applied.query ? `\u201c${applied.query}\u201d` : t("home.programme")}</h1>
           <p>{applied.query ? t("home.results-lede") : t("home.programme-lede")}</p>
         </div>
+
+        {/* Only on the plain programme: a search or a filter is about something else. */}
+        {JSON.stringify(applied) === JSON.stringify(DEFAULT_FILTERS) && <ContinueRow />}
 
         <FilterPills
           draft={draft}
