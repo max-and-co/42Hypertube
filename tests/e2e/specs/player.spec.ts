@@ -97,6 +97,8 @@ test("[BONUS-2] hovering the seek bar shows the time and a picture of that point
   const preview = page.getByTestId("seek-preview");
   await expect(preview).toBeHidden();
 
+  // Below the fold in a 720 px tall window: bring it into view before pointing at it.
+  await page.getByTestId("video-seek").scrollIntoViewIfNeeded();
   const bar = await page.getByTestId("video-seek").boundingBox();
   if (!bar) throw new Error("no seek bar");
   await page.mouse.move(bar.x + bar.width * 0.3, bar.y + bar.height / 2);
