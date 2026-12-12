@@ -175,6 +175,12 @@ class WatchToggleRequest(Form):
     watched: Optional[bool] = None
 
 
+class WatchProgressUpdate(Form):
+    """Seconds into the film, and the film's length in seconds (at most a day)."""
+    position: float = Field(ge=0, le=86_400, allow_inf_nan=False)
+    duration: float = Field(gt=0, le=86_400, allow_inf_nan=False)
+
+
 class ExternalMovieIngestRequest(Form):
     """Only identifies the film. Everything shown about it is fetched server side."""
     source: Literal["archive", "peertube"]

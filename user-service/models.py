@@ -105,6 +105,31 @@ class MovieWatchState(Base):
     __table_args__ = (UniqueConstraint("user_id", "source", "external_id", name="uq_user_watch_source_id"),)
 
 
+class WatchProgress(Base):
+    """Where a viewer stopped in a film, for the home page's "Continue watching".
+
+    The title, year and cover are kept here too: the film's own rows may be
+    erased by the retention cleanup while it is still half watched.
+    """
+    __tablename__ = "watch_progress"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    source = Column(String(32), nullable=False)
+    external_id = Column(String(128), nullable=False)
+    position = Column(Float, nullable=False)   # seconds
+    duration = Column(Float, nullable=False)   # seconds
+    title = Column(String, nullable=False)
+    year = Column(Integer, nullable=True)
+    thumbnail = Column(String, nullable=True)
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "source", "external_id", name="uq_user_progress_source_id"),
+        Index("idx_watch_progress_user_updated", "user_id", "updated_at"),
+    )
+
+
 class RatingLookupCache(Base):
     """OMDb answers per normalised (title, year); rating NULL = not found."""
     __tablename__ = "rating_lookup_cache"

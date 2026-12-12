@@ -19,10 +19,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import get_current_user_id, get_db, create_service_token, form_error, parse_form
-from models import Movie, Comment, ExternalMovieCache, MovieWatchState, User
+from models import Movie, Comment, ExternalMovieCache, MovieWatchState, User, WatchProgress
 from ratings import normalize_title, rating_of, ratings_for
 from routers.comments import comment_location
-from schemas import CommentCreate, WatchToggleRequest, ExternalMovieIngestRequest
+from schemas import CommentCreate, WatchToggleRequest, ExternalMovieIngestRequest, WatchProgressUpdate
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -899,3 +899,141 @@ async def toggle_watched_state(
             await db.commit()
 
     return {"source": source, "id": external_id, "watched": watched}
+
+
+# ── Continue watching ─────────────────────────────────────────────────────────
+# Where each viewer stopped in each film. Only unfinished films are kept: the
+# home page lists them so a film can be picked up where it was left.
+
+CONTINUE_LIMIT = 12
+# Less than this watched is a look, not a start: not listed.
+CONTINUE_MIN_SECONDS = 30
+# Past this share of the film it is finished (the credits): it leaves the list.
+FINISHED_SHARE = 0.95
+
+
+def _progress_item(row: WatchProgress) -> dict[str, object]:
+    return {
+        "id": row.external_id,
+        "source": row.source,
+        "title": row.title,
+        "year": row.year,
+        "thumbnail": row.thumbnail,
+        "position": row.position,
+        "duration": row.duration,
+        "updated_at": row.updated_at,
+    }
+
+
+def _check_external_id(external_id: str) -> None:
+    if not 1 <= len(external_id) <= 128:
+        raise HTTPException(status_code=422, detail="Invalid video id")
+
+
+@router.get("/movies/continue")
+async def list_continue_watching(user_id: int = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)):
+    """GET /api/movies/continue | the viewer's unfinished films, last watched first."""
+    result = await db.execute(
+        select(WatchProgress)
+        .where(WatchProgress.user_id == user_id, WatchProgress.position >= CONTINUE_MIN_SECONDS)
+        .order_by(WatchProgress.updated_at.desc())
+        .limit(CONTINUE_LIMIT)
+    )
+    return [_progress_item(row) for row in result.scalars().all()]
+
+
+@router.get("/movies/{external_id}/progress")
+async def get_watch_progress(
+    external_id: str,
+    source: Literal["archive", "peertube"] = "archive",
+    user_id: int = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """GET /api/movies/:id/progress | where the viewer stopped in this film (404: not started or finished)."""
+    _check_external_id(external_id)
+    row = (
+        await db.execute(
+            select(WatchProgress).where(
+                WatchProgress.user_id == user_id,
+                WatchProgress.source == source,
+                WatchProgress.external_id == external_id,
+            )
+        )
+    ).scalars().first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="No progress for this film")
+    return _progress_item(row)
+
+
+@router.put("/movies/{external_id}/progress")
+async def save_watch_progress(
+    external_id: str,
+    data: WatchProgressUpdate,
+    source: Literal["archive", "peertube"] = "archive",
+    user_id: int = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """PUT /api/movies/:id/progress | position and length in seconds. A finished film is forgotten."""
+    _check_external_id(external_id)
+    position = min(data.position, data.duration)
+    mine = (
+        WatchProgress.user_id == user_id,
+        WatchProgress.source == source,
+        WatchProgress.external_id == external_id,
+    )
+
+    if position >= data.duration * FINISHED_SHARE:
+        await db.execute(WatchProgress.__table__.delete().where(*mine))
+        await db.commit()
+        return {"source": source, "id": external_id, "finished": True}
+
+    # What the card shows comes from what the server knows of the film, never from the client.
+    cached = (
+        await db.execute(
+            select(ExternalMovieCache).where(ExternalMovieCache.source == source, ExternalMovieCache.external_id == external_id)
+        )
+    ).scalars().first()
+    movie = None
+    if cached is None:
+        movie = (
+            await db.execute(select(Movie).where(Movie.external_source == source, Movie.external_id == external_id))
+        ).scalars().first()
+    if cached is None and movie is None:
+        raise HTTPException(status_code=404, detail="Unknown film")
+    title = cached.title if cached else movie.title
+    year = cached.year if cached else movie.year
+    thumbnail = cached.thumbnail if cached else (movie.thumbnail or movie.cover_image)
+
+    now = datetime.now(timezone.utc)
+    statement = insert(WatchProgress).values(
+        user_id=user_id, source=source, external_id=external_id, position=position, duration=data.duration,
+        title=title, year=year, thumbnail=thumbnail, updated_at=now,
+    )
+    statement = statement.on_conflict_do_update(
+        constraint="uq_user_progress_source_id",
+        set_={"position": position, "duration": data.duration, "title": title, "year": year,
+              "thumbnail": thumbnail, "updated_at": now},
+    )
+    await db.execute(statement)
+    await db.commit()
+    return {"source": source, "id": external_id, "finished": False, "position": position, "duration": data.duration}
+
+
+@router.delete("/movies/{external_id}/progress", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_watch_progress(
+    external_id: str,
+    source: Literal["archive", "peertube"] = "archive",
+    user_id: int = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """DELETE /api/movies/:id/progress | take the film off the viewer's "Continue watching"."""
+    _check_external_id(external_id)
+    await db.execute(
+        WatchProgress.__table__.delete().where(
+            WatchProgress.user_id == user_id,
+            WatchProgress.source == source,
+            WatchProgress.external_id == external_id,
+        )
+    )
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
