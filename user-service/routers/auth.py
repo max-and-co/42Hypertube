@@ -40,7 +40,7 @@ async def _send_reset_email(to_email: str, token: str) -> None:
     msg = EmailMessage()
     msg["From"] = SMTP_FROM
     msg["To"] = to_email
-    msg["Subject"] = "Password Reset — Lumière"
+    msg["Subject"] = "Password Reset | Lumière"
     msg.set_content(
         f"To reset your password, visit the link below.\n\n"
         f"{reset_url}\n\n"

@@ -16,7 +16,7 @@ def comment_location(comment_id: int) -> str:
 
 @router.get("/comments")
 async def list_comments(_user_id: int = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)):
-    """GET /api/comments — latest 50 comments with author info (authenticated)."""
+    """GET /api/comments | latest 50 comments with author info (authenticated)."""
     stmt = (
         select(Comment, User.username.label("author_username"))
         .join(User, User.id == Comment.author_id)
@@ -41,7 +41,7 @@ async def list_comments(_user_id: int = Depends(get_current_user_id), db: AsyncS
 
 @router.get("/comments/{comment_id:id}")
 async def get_comment(comment_id: int, _user_id: int = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)):
-    """GET /api/comments/:id — single comment with author info (authenticated)."""
+    """GET /api/comments/:id | single comment with author info (authenticated)."""
     stmt = (
         select(Comment, User.username.label("author_username"))
         .join(User, User.id == Comment.author_id)
@@ -69,7 +69,7 @@ async def update_comment(
     user_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    """PATCH /api/comments/:id — update comment content (author only)."""
+    """PATCH /api/comments/:id | update comment content (author only)."""
     result = await db.execute(select(Comment).where(Comment.id == comment_id))
     comment = result.scalars().first()
     if not comment:
@@ -86,7 +86,7 @@ async def update_comment(
 
 @router.delete("/comments/{comment_id:id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_comment(comment_id: int, user_id: int = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)):
-    """DELETE /api/comments/:id — delete a comment (author only)."""
+    """DELETE /api/comments/:id | delete a comment (author only)."""
     result = await db.execute(select(Comment).where(Comment.id == comment_id))
     comment = result.scalars().first()
     if not comment:
@@ -104,7 +104,7 @@ async def create_comment(
     author_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    """POST /api/comments — create a comment (authenticated). Body: comment + movie_id."""
+    """POST /api/comments | create a comment (authenticated). Body: comment + movie_id."""
 
     if data.movie_id is None:
         raise HTTPException(status_code=400, detail="movie_id is required")

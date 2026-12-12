@@ -62,7 +62,7 @@ def reencode_image(content: bytes) -> tuple[bytes, str] | None:
 
 @router.get("/")
 async def list_users(request: Request, db: AsyncSession = Depends(get_db)):
-    """GET /api/users — list all users (authenticated)."""
+    """GET /api/users | list all users (authenticated)."""
     get_current_user_id(request)
     result = await db.execute(select(User.id, User.username))
     rows = result.all()
@@ -269,7 +269,7 @@ async def get_user_by_id(
     current_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    """GET /api/users/:id — username and profile picture URL (+ e-mail for the owner)."""
+    """GET /api/users/:id | username and profile picture URL (+ e-mail for the owner)."""
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalars().first()
     if not user:
@@ -284,7 +284,7 @@ async def update_user_by_id(
     current_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    """PATCH /api/users/:id — username, email, password, profile picture URL.
+    """PATCH /api/users/:id | username, email, password, profile picture URL.
 
     Subject III.4: restricted to the authenticated user's own profile; any
     attempt to modify another user's profile is a 403.

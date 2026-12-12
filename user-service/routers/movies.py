@@ -577,7 +577,7 @@ async def _upsert_basic_movie(db: AsyncSession, item: dict[str, object]) -> Movi
 
 @router.get("/movies")
 async def list_movies(db: AsyncSession = Depends(get_db)):
-    """GET /api/movies — public. The front page's movies: the most popular videos
+    """GET /api/movies | public. The front page's movies: the most popular videos
     across both sources, each with its id and name."""
     now = time.monotonic()
     if now - float(_front_page_cache["at"]) < FRONT_PAGE_TTL_SECONDS and _front_page_cache["items"]:
@@ -620,7 +620,7 @@ async def list_movies(db: AsyncSession = Depends(get_db)):
 
 @router.get("/movies/{movie_id:id}")
 async def get_movie(movie_id: int, db: AsyncSession = Depends(get_db)):
-    """GET /api/movies/:id — full movie info, public."""
+    """GET /api/movies/:id | full movie info, public."""
     result = await db.execute(select(Movie).where(Movie.id == movie_id))
     movie = result.scalars().first()
     if not movie:
@@ -811,7 +811,7 @@ async def create_comment_for_movie(
     author_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    """POST /api/movies/:movie_id/comments — create a comment (authenticated)."""
+    """POST /api/movies/:movie_id/comments | create a comment (authenticated)."""
 
     result = await db.execute(select(Movie).where(Movie.id == movie_id))
     if not result.scalars().first():
