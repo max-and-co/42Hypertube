@@ -20,6 +20,9 @@ const WIDTH = 176;
 // A preview of a film still downloading is opened again, at most this often,
 // when the pointer reaches past what it could show.
 const REFRESH_MS = 15_000;
+// Opened with the page, a film still downloading may have nothing playable
+// yet (the server answers 409): it is tried again after this long.
+const RETRY_MS = 3_000;
 
 // The picture at the point under the pointer, above the seek bar. A second,
 // silent <video> of the same film is jumped to that point and its frame drawn
@@ -31,25 +34,29 @@ export default function SeekPreview({ src, at, x, frameWidth, downloading }: Pro
   const canvas = useRef<HTMLCanvasElement>(null);
   const wanted = useRef<number | null>(null);
   const openedAt = useRef(0);
-  const [opened, setOpened] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [height, setHeight] = useState(Math.round((WIDTH * 9) / 16));
   const [drawn, setDrawn] = useState<number | null>(null);
+  const retry = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  // The second video only loads once someone hovers the bar.
+  // The second video opens with the film, not on the first hover, so the
+  // preview is ready the first time the pointer reaches the bar. Another
+  // film: start over.
   useEffect(() => {
-    if (at !== null && !opened) {
-      openedAt.current = Date.now();
-      setOpened(true);
-    }
-  }, [at, opened]);
-
-  // Another film: start over.
-  useEffect(() => {
-    setOpened(false);
+    openedAt.current = Date.now();
     setDrawn(null);
     setGeneration(0);
+    return () => clearTimeout(retry.current);
   }, [src]);
+
+  const onError = () => {
+    if (!downloading) return;
+    clearTimeout(retry.current);
+    retry.current = setTimeout(() => {
+      openedAt.current = Date.now();
+      setGeneration((n) => n + 1);
+    }, RETRY_MS);
+  };
 
   const address = `${src}${src.includes("?") ? "&" : "?"}seekable=preview-${generation}`;
 
@@ -101,23 +108,22 @@ export default function SeekPreview({ src, at, x, frameWidth, downloading }: Pro
 
   return (
     <>
-      {opened && (
-        <video
-          key={address}
-          ref={preview}
-          className="player__preview-source"
-          src={address}
-          muted
-          playsInline
-          preload="metadata"
-          aria-hidden="true"
-          tabIndex={-1}
-          onLoadedMetadata={(e) => onMetadata(e.currentTarget)}
-          onLoadedData={follow}
-          onSeeked={onSeeked}
-          onProgress={follow}
-        />
-      )}
+      <video
+        key={address}
+        ref={preview}
+        className="player__preview-source"
+        src={address}
+        muted
+        playsInline
+        preload="metadata"
+        aria-hidden="true"
+        tabIndex={-1}
+        onLoadedMetadata={(e) => onMetadata(e.currentTarget)}
+        onLoadedData={follow}
+        onSeeked={onSeeked}
+        onProgress={follow}
+        onError={onError}
+      />
       <div
         className="player__preview glass"
         data-testid="seek-preview"
