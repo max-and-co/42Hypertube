@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Dropdown from "../../../components/Dropdown";
 import { useLanguage } from "../../../i18n/LanguageContext";
+import SeekPreview from "./SeekPreview";
+import { clock, covers, lastEnd } from "./time";
 
 export type SubtitleTrack = { language: string; label: string; url: string };
 
@@ -24,17 +26,6 @@ type Props = {
 // A jump the browser cannot make where it is: reopen the film there.
 type Resume = { at: number; play: boolean; subtitles: number; tries: number };
 
-function covers(ranges: TimeRanges, at: number): boolean {
-  for (let i = 0; i < ranges.length; i += 1) {
-    if (ranges.start(i) - 0.25 <= at && at <= ranges.end(i) + 0.25) return true;
-  }
-  return false;
-}
-
-function lastEnd(ranges: TimeRanges): number {
-  return ranges.length ? ranges.end(ranges.length - 1) : 0;
-}
-
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 // The viewer's last speed, for the next film. Storage may be off (private window).
@@ -45,15 +36,6 @@ function savedSpeed(): number {
   } catch {
     return 1;
   }
-}
-
-function clock(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
-  const s = Math.floor(seconds % 60);
-  const m = Math.floor((seconds / 60) % 60);
-  const h = Math.floor(seconds / 3600);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
 // The <video> with our own controls on a glass bar, in place of the browser's.
@@ -75,6 +57,7 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
   const flashTimer = useRef<number>();
   const [help, setHelp] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [hover, setHover] = useState<{ at: number; x: number; width: number } | null>(null);
 
   // A film sent front to back as it downloads cannot be seeked: Chrome snaps
   // every jump to 0:00, even once it is all there. For a jump, the player
@@ -90,6 +73,8 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
   const attach = useCallback((element: HTMLVideoElement | null) => {
     video.current = element;
     videoRef(element);
+    // Metadata that arrived before React listened: no durationchange to come.
+    if (element && element.readyState >= 1) setReported(element.duration);
   }, [videoRef]);
 
   const reopenAt = useCallback((at: number, play: boolean, tries = 0) => {
@@ -260,6 +245,17 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
 
   const seekable = Number.isFinite(duration) && duration > 0;
 
+  // The point of the film under the pointer on the bar, for the preview.
+  const hoverBar = (e: React.PointerEvent<HTMLInputElement>) => {
+    const box = frame.current?.getBoundingClientRect();
+    if (!seekable || !box) return;
+    const bar = e.currentTarget.getBoundingClientRect();
+    const share = Math.min(Math.max((e.clientX - bar.left) / bar.width, 0), 1);
+    setHover({ at: share * duration, x: e.clientX - box.left, width: box.width });
+  };
+
+  const leaveBar = () => setHover(null);
+
   // Where the film is, or is about to be once a reopen lands.
   const now = () => resume.current?.at ?? video.current?.currentTime ?? time;
 
@@ -412,6 +408,8 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
         ))}
       </video>
 
+      <SeekPreview src={src} at={hover?.at ?? null} x={hover?.x ?? 0} frameWidth={hover?.width ?? 0} downloading={downloading} />
+
       {flash && (
         <div key={flash.id} className="player__flash glass" role="status" data-testid="player-flash">{flash.text}</div>
       )}
@@ -462,6 +460,11 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
           step="any"
           value={seekable ? Math.min(time, duration) : 0}
           onChange={seek}
+          onPointerMove={hoverBar}
+          onPointerDown={hoverBar}
+          onPointerLeave={leaveBar}
+          onPointerUp={(e) => { if (e.pointerType !== "mouse") leaveBar(); }}
+          onPointerCancel={leaveBar}
           disabled={!seekable}
           aria-label={t("watch.seek")}
           style={{ "--played": seekable ? `${(Math.min(time, duration) / duration) * 100}%` : "0%" } as React.CSSProperties}

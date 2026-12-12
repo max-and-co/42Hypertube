@@ -113,6 +113,52 @@
   }
 }
 
+/* The picture under the pointer, above the seek bar. */
+.player__preview {
+  position: absolute;
+  bottom: 70px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  translate: -50% 0;
+}
+
+.player__preview canvas {
+  display: block;
+  border-radius: 7px;
+  background: #050505;
+}
+
+.player__preview span {
+  padding: 0 6px 2px;
+}
+
+.player__preview[hidden],
+.player__preview canvas[hidden] {
+  display: none;
+}
+
+/* The silent copy the preview is drawn from: rendered, so it decodes, but unseen. */
+.player__preview-source {
+  position: absolute;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 519px) {
+  .player__preview {
+    bottom: 58px;
+  }
+}
+
 /* The list of keys, over the film (? or the keyboard button). */
 .player__help {
   position: absolute;
@@ -169,7 +215,7 @@
 }
 
 /* No keyboard on a phone: no keys to list. */
-@media (hover: none) {
+@media (hover: none), (max-width: 519px) {
   .player__help-key {
     display: none;
   }
