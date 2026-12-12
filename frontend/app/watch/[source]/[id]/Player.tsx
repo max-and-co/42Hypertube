@@ -35,6 +35,18 @@ function lastEnd(ranges: TimeRanges): number {
   return ranges.length ? ranges.end(ranges.length - 1) : 0;
 }
 
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+// The viewer's last speed, for the next film. Storage may be off (private window).
+function savedSpeed(): number {
+  try {
+    const saved = Number(window.localStorage.getItem("player-speed"));
+    return SPEEDS.includes(saved) ? saved : 1;
+  } catch {
+    return 1;
+  }
+}
+
 function clock(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
   const s = Math.floor(seconds % 60);
@@ -62,6 +74,7 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
   const [flash, setFlash] = useState<{ text: string; id: number } | null>(null);
   const flashTimer = useRef<number>();
   const [help, setHelp] = useState(false);
+  const [speed, setSpeed] = useState(1);
 
   // A film sent front to back as it downloads cannot be seeked: Chrome snaps
   // every jump to 0:00, even once it is all there. For a jump, the player
@@ -101,7 +114,37 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
     setReopen(0);
   }, [src]);
 
+  // load() puts the speed back to the default one: set both, on every load.
+  const applySpeed = (element: HTMLVideoElement, rate: number) => {
+    element.defaultPlaybackRate = rate;
+    element.playbackRate = rate;
+  };
+
+  useEffect(() => {
+    const rate = savedSpeed();
+    setSpeed(rate);
+    if (video.current) applySpeed(video.current, rate);
+  }, []);
+
+  const changeSpeed = (rate: number) => {
+    if (video.current) applySpeed(video.current, rate);
+    setSpeed(rate);
+    try {
+      window.localStorage.setItem("player-speed", String(rate));
+    } catch {
+      // Remembered for this film only.
+    }
+    say(`${rate}×`);
+  };
+
+  const stepSpeed = (direction: 1 | -1) => {
+    const index = SPEEDS.indexOf(speed);
+    const next = SPEEDS[Math.min(Math.max((index < 0 ? 2 : index) + direction, 0), SPEEDS.length - 1)];
+    changeSpeed(next);
+  };
+
   const resumeHere = (element: HTMLVideoElement) => {
+    applySpeed(element, speed);
     const pending = resume.current;
     if (!pending) return;
     resume.current = null;
@@ -291,6 +334,12 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
       case "c":
         cycleSubtitles();
         break;
+      case "<":
+        stepSpeed(-1);
+        break;
+      case ">":
+        stepSpeed(1);
+        break;
       case "?":
         setHelp((open) => !open);
         break;
@@ -322,6 +371,7 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
     [["M"], t("watch.key-mute")],
     [["F"], t("watch.key-fullscreen")],
     [["C"], t("watch.key-subtitles")],
+    [["<", ">"], t("watch.key-speed")],
     [["0–9"], t("watch.key-jump")],
     [["?"], t("watch.key-help")],
   ];
@@ -426,6 +476,17 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
             options={[{ value: "-1", label: t("watch.subtitles-off") }, ...tracks.map((track, index) => ({ value: String(index), label: track.label }))]}
           />
         )}
+
+        <Dropdown
+          align="right"
+          className="player__speed"
+          ariaLabel={t("watch.speed")}
+          testId="player-speed"
+          value={String(speed)}
+          onChange={(value) => changeSpeed(Number(value))}
+          display={`${speed}×`}
+          options={SPEEDS.map((rate) => ({ value: String(rate), label: `${rate}×`, text: rate === 1 ? t("watch.speed-normal") : undefined }))}
+        />
 
         <button type="button" className="player__key" onClick={toggleMute} aria-label={muted ? t("watch.unmute") : t("watch.mute")} aria-pressed={muted}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
