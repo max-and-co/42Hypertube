@@ -83,6 +83,36 @@
   scale: 1.05;
 }
 
+/* What a key just did: fades out on its own. */
+.player__flash {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  padding: 8px 16px;
+  border-radius: var(--r-pill);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  translate: -50% 0;
+  animation: player-flash 0.8s var(--ease) forwards;
+}
+
+@keyframes player-flash {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player__flash {
+    animation: none;
+  }
+}
+
 .player__bar {
   position: absolute;
   right: 12px;

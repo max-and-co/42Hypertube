@@ -59,6 +59,8 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
   const [muted, setMuted] = useState(false);
   const [idle, setIdle] = useState(false);
   const [showing, setShowing] = useState(-1);
+  const [flash, setFlash] = useState<{ text: string; id: number } | null>(null);
+  const flashTimer = useRef<number>();
 
   // A film sent front to back as it downloads cannot be seeked: Chrome snaps
   // every jump to 0:00, even once it is all there. For a jump, the player
@@ -136,7 +138,10 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
     };
   }, []);
 
-  useEffect(() => () => window.clearTimeout(idleTimer.current), []);
+  useEffect(() => () => {
+    window.clearTimeout(idleTimer.current);
+    window.clearTimeout(flashTimer.current);
+  }, []);
 
   // Controls step aside while the film plays and nothing moves.
   const wake = () => {
@@ -165,11 +170,13 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
   const growing = knownDuration !== undefined && knownDuration > 0 && !(Number.isFinite(reported) && reported >= knownDuration - tolerance);
   const duration = growing ? knownDuration : reported;
 
-  const seek = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Every jump goes through here: the bar, the keys, the preview.
+  const seekTo = (to: number) => {
     const element = video.current;
     if (!element) return;
     // Beyond what has arrived, the reopened film stops at its end (resumeHere).
-    const target = Number(e.target.value);
+    const end = Number.isFinite(duration) && duration > 0 ? duration : Math.max(lastEnd(element.seekable), 0);
+    const target = Math.min(Math.max(to, 0), end);
     if (resume.current) {
       resume.current.at = target; // still reopening: only the destination changes
       setTime(target);
@@ -181,6 +188,15 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
     }
     element.currentTime = target;
     setTime(target);
+  };
+
+  const seek = (e: React.ChangeEvent<HTMLInputElement>) => seekTo(Number(e.target.value));
+
+  // What a key or a click just did, shown a moment in the middle of the film.
+  const say = (text: string) => {
+    window.clearTimeout(flashTimer.current);
+    setFlash((last) => ({ text, id: (last?.id ?? 0) + 1 }));
+    flashTimer.current = window.setTimeout(() => setFlash(null), 800);
   };
 
   const chooseSubtitles = (value: string) => {
@@ -235,6 +251,10 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
           />
         ))}
       </video>
+
+      {flash && (
+        <div key={flash.id} className="player__flash glass" role="status" data-testid="player-flash">{flash.text}</div>
+      )}
 
       {!playing && (
         <button type="button" className="player__start glass" onClick={togglePlay} aria-label={t("watch.play")}>
