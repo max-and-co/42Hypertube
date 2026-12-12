@@ -113,6 +113,68 @@
   }
 }
 
+/* The list of keys, over the film (? or the keyboard button). */
+.player__help {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: min(300px, calc(100% - 24px));
+  max-height: calc(100% - 84px);
+  overflow-y: auto;
+  padding: 10px 14px 12px;
+  border-radius: 14px;
+  font-size: 0.8125rem;
+}
+
+.player__help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.player__help-head .player__key {
+  width: 28px;
+  height: 28px;
+}
+
+.player__help dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.player__help dt {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+.player__help dd {
+  color: var(--muted);
+  text-align: right;
+}
+
+.player__help kbd {
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--tint-strong);
+  font-family: inherit;
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+/* No keyboard on a phone: no keys to list. */
+@media (hover: none) {
+  .player__help-key {
+    display: none;
+  }
+}
+
 .player__bar {
   position: absolute;
   right: 12px;

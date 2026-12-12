@@ -61,6 +61,7 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
   const [showing, setShowing] = useState(-1);
   const [flash, setFlash] = useState<{ text: string; id: number } | null>(null);
   const flashTimer = useRef<number>();
+  const [help, setHelp] = useState(false);
 
   // A film sent front to back as it downloads cannot be seeked: Chrome snaps
   // every jump to 0:00, even once it is all there. For a jump, the player
@@ -216,6 +217,115 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
 
   const seekable = Number.isFinite(duration) && duration > 0;
 
+  // Where the film is, or is about to be once a reopen lands.
+  const now = () => resume.current?.at ?? video.current?.currentTime ?? time;
+
+  const skip = (seconds: number) => {
+    seekTo(now() + seconds);
+    say(`${seconds > 0 ? "+" : "−"}${Math.abs(seconds)} s`);
+  };
+
+  const changeVolume = (step: number) => {
+    const element = video.current;
+    if (!element) return;
+    element.volume = Math.round(Math.min(Math.max(element.volume + step, 0), 1) * 100) / 100;
+    element.muted = element.volume === 0;
+    say(t("watch.volume-level").replace("{level}", String(Math.round(element.volume * 100))));
+  };
+
+  const cycleSubtitles = () => {
+    if (!tracks.length) return;
+    const next = showing + 1 >= tracks.length ? -1 : showing + 1;
+    chooseSubtitles(String(next));
+    say(`${t("watch.subtitles")}: ${next < 0 ? t("watch.subtitles-off") : tracks[next].label}`);
+  };
+
+  // YouTube's keys, so they need no learning. Read on the whole page, but
+  // never while the viewer types (the comment box) or works a menu.
+  const onKey = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("textarea, select, [contenteditable=''], [contenteditable='true'], [role='listbox']")) return;
+    if (target instanceof HTMLInputElement && target.type !== "range") return;
+    // A focused button already answers Space and Enter itself.
+    if (target?.closest("button") && (e.key === " " || e.key === "Enter")) return;
+
+    if (help && e.key === "Escape") {
+      setHelp(false);
+      e.preventDefault();
+      return;
+    }
+    const element = video.current;
+    if (!element) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    switch (key) {
+      case " ":
+      case "k":
+        togglePlay();
+        break;
+      case "ArrowLeft":
+        skip(-5);
+        break;
+      case "ArrowRight":
+        skip(5);
+        break;
+      case "j":
+        skip(-10);
+        break;
+      case "l":
+        skip(10);
+        break;
+      case "ArrowUp":
+        changeVolume(0.1);
+        break;
+      case "ArrowDown":
+        changeVolume(-0.1);
+        break;
+      case "m":
+        toggleMute();
+        say(element.muted ? t("watch.sound-off") : t("watch.sound-on"));
+        break;
+      case "f":
+        toggleFullscreen();
+        break;
+      case "c":
+        cycleSubtitles();
+        break;
+      case "?":
+        setHelp((open) => !open);
+        break;
+      default:
+        if (/^[0-9]$/.test(key) && seekable) {
+          seekTo((duration * Number(key)) / 10);
+          say(clock((duration * Number(key)) / 10));
+          break;
+        }
+        return;
+    }
+    e.preventDefault(); // no page scroll on Space or the arrows
+    wake();
+  };
+
+  const keyHandler = useRef(onKey);
+  keyHandler.current = onKey;
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => keyHandler.current(e);
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, []);
+
+  const shortcuts: [string[], string][] = [
+    [["Space", "K"], t("watch.key-play")],
+    [["←", "→"], t("watch.key-seek-5")],
+    [["J", "L"], t("watch.key-seek-10")],
+    [["↑", "↓"], t("watch.key-volume")],
+    [["M"], t("watch.key-mute")],
+    [["F"], t("watch.key-fullscreen")],
+    [["C"], t("watch.key-subtitles")],
+    [["0–9"], t("watch.key-jump")],
+    [["?"], t("watch.key-help")],
+  ];
+
   return (
     <div
       ref={frame}
@@ -254,6 +364,25 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
 
       {flash && (
         <div key={flash.id} className="player__flash glass" role="status" data-testid="player-flash">{flash.text}</div>
+      )}
+
+      {help && (
+        <div className="player__help glass" role="dialog" aria-label={t("watch.shortcuts")} data-testid="player-help">
+          <div className="player__help-head">
+            <p>{t("watch.shortcuts")}</p>
+            <button type="button" className="player__key" onClick={() => setHelp(false)} aria-label={t("watch.shortcuts-close")}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
+          <dl>
+            {shortcuts.map(([keys, label]) => (
+              <div key={label}>
+                <dt>{keys.map((key) => <kbd key={key}>{key}</kbd>)}</dt>
+                <dd>{label}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       )}
 
       {!playing && (
@@ -302,6 +431,13 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
             {muted ? <path d="m16 9.5 5 5m0-5-5 5" /> : <path d="M16 9a4.5 4.5 0 0 1 0 6M18.8 6.5a8.5 8.5 0 0 1 0 11" />}
+          </svg>
+        </button>
+
+        <button type="button" className="player__key player__help-key" onClick={() => setHelp((open) => !open)} aria-label={t("watch.shortcuts")} aria-expanded={help} data-testid="player-help-toggle">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="2.5" y="6" width="19" height="12" rx="2" />
+            <path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8" />
           </svg>
         </button>
 
