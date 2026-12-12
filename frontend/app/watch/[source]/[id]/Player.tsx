@@ -272,13 +272,6 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
     say(t("watch.volume-level").replace("{level}", String(Math.round(element.volume * 100))));
   };
 
-  const cycleSubtitles = () => {
-    if (!tracks.length) return;
-    const next = showing + 1 >= tracks.length ? -1 : showing + 1;
-    chooseSubtitles(String(next));
-    say(`${t("watch.subtitles")}: ${next < 0 ? t("watch.subtitles-off") : tracks[next].label}`);
-  };
-
   // YouTube's keys, so they need no learning. Read on the whole page, but
   // never while the viewer types (the comment box) or works a menu.
   const onKey = (e: KeyboardEvent) => {
@@ -308,12 +301,6 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
       case "ArrowRight":
         skip(5);
         break;
-      case "j":
-        skip(-10);
-        break;
-      case "l":
-        skip(10);
-        break;
       case "ArrowUp":
         changeVolume(0.1);
         break;
@@ -326,9 +313,6 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
         break;
       case "f":
         toggleFullscreen();
-        break;
-      case "c":
-        cycleSubtitles();
         break;
       case "<":
         stepSpeed(-1);
@@ -362,11 +346,9 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
   const shortcuts: [string[], string][] = [
     [["Space", "K"], t("watch.key-play")],
     [["←", "→"], t("watch.key-seek-5")],
-    [["J", "L"], t("watch.key-seek-10")],
     [["↑", "↓"], t("watch.key-volume")],
     [["M"], t("watch.key-mute")],
     [["F"], t("watch.key-fullscreen")],
-    [["C"], t("watch.key-subtitles")],
     [["<", ">"], t("watch.key-speed")],
     [["0–9"], t("watch.key-jump")],
     [["?"], t("watch.key-help")],

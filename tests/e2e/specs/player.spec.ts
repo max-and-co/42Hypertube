@@ -47,9 +47,14 @@ test("[BONUS-2] keyboard shortcuts drive the player, but not while typing a comm
 
   await page.keyboard.press("ArrowDown");
   expect((await state(player)).volume).toBeCloseTo(0.9, 2);
-  const subtitles = (await state(player)).subtitles;
+  // J, L and C are not shortcuts here.
+  const unbound = await state(player);
+  await page.keyboard.press("j");
+  await page.keyboard.press("l");
   await page.keyboard.press("c");
-  await expect.poll(async () => (await state(player)).subtitles).not.toBe(subtitles);
+  const untouched = await state(player);
+  expect(Math.abs(untouched.time - unbound.time)).toBeLessThan(1);
+  expect(untouched.subtitles).toBe(unbound.subtitles);
 
   await page.keyboard.press("?");
   await expect(page.getByTestId("player-help")).toBeVisible();
@@ -58,7 +63,7 @@ test("[BONUS-2] keyboard shortcuts drive the player, but not while typing a comm
 
   // Typed into the comment box, the same keys do nothing to the film.
   const before = await state(player);
-  await page.getByTestId("comment-input").fill("k5c?");
+  await page.getByTestId("comment-input").fill("k5?");
   await page.getByTestId("comment-input").press("k");
   const after = await state(player);
   expect(after.paused).toBe(before.paused);
