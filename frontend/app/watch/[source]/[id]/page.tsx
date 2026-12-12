@@ -74,6 +74,8 @@ export default function WatchPage() {
   const [commentError_, setCommentError] = useState<string | null>(null);
   const [commentSubmitting, setCommentSubmitting] = useState(false);
   const markedWatched = useRef(false);
+  // Where the viewer stopped last time; read before the player opens.
+  const [startAt, setStartAt] = useState<number | undefined>(undefined);
   // Last player element: kept after unmount (React clears refs before effect
   // cleanups run) so it can still be released.
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -136,6 +138,9 @@ export default function WatchPage() {
       if (!movieResponse.ok) throw new Error(t("watch.load-failed"));
       setMovie((await movieResponse.json()) as MovieDetails);
       await fetchComments(movie_id);
+      const progressResponse = await fetch(`/api/movies/${encodeURIComponent(externalId)}/progress?source=${encodeURIComponent(source)}`);
+      const progress = progressResponse.ok ? ((await progressResponse.json()) as { position: number | null }) : null;
+      setStartAt(progress?.position ?? undefined);
       await startSession();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("error.generic"));
@@ -180,6 +185,16 @@ export default function WatchPage() {
       body: JSON.stringify({ watched: true }),
     }).catch(() => undefined);
   }, [externalId, session, source]);
+
+  // keepalive: the last save is sent as the page closes, and must outlive it.
+  const saveProgress = useCallback((position: number, duration: number, leaving: boolean) => {
+    fetch(`/api/movies/${encodeURIComponent(externalId)}/progress?source=${encodeURIComponent(source)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ position, duration }),
+      keepalive: leaving,
+    }).catch(() => undefined);
+  }, [externalId, source]);
 
   const streamSrc = session && PLAYABLE.has(session.status) ? `/api/stream/${session.session_id}` : null;
   // Only one track may be the default: the first one in the viewer's language.
@@ -242,7 +257,7 @@ export default function WatchPage() {
           <>
             <section className="watch__stage" aria-label={t("watch.player")}>
               {streamSrc ? (
-                <Player src={streamSrc} knownDuration={session?.duration ?? undefined} tracks={tracks} defaultTrackUrl={defaultTrackUrl} videoRef={keepVideo} downloading={session?.status !== "complete"} />
+                <Player src={streamSrc} knownDuration={session?.duration ?? undefined} tracks={tracks} defaultTrackUrl={defaultTrackUrl} videoRef={keepVideo} downloading={session?.status !== "complete"} startAt={startAt} onProgress={saveProgress} />
               ) : (
                 <div className="watch__wait" data-testid="stream-status" data-status={session?.status ?? "queued"}>
                   {session?.status === "error" ? (

@@ -21,7 +21,15 @@ type Props = {
   videoRef: (element: HTMLVideoElement | null) => void;
   /** The film is still downloading or converting. */
   downloading?: boolean;
+  /** Where the viewer stopped last time, in seconds: the film starts there. */
+  startAt?: number;
+  /** Where the viewer is: every few seconds of play, on pause, after a jump,
+   * and on leaving (`leaving`: the page is closing, the request must outlive it). */
+  onProgress?: (position: number, duration: number, leaving: boolean) => void;
 };
+
+// How often the place in the film is saved while it plays.
+const PROGRESS_EVERY_MS = 10_000;
 
 // A jump the browser cannot make where it is: reopen the film there.
 type Resume = { at: number; play: boolean; subtitles: number; tries: number };
@@ -41,7 +49,7 @@ function savedSpeed(): number {
 // The <video> with our own controls on a glass bar, in place of the browser's.
 // Subtitles are still the browser's own text tracks: the menu only switches
 // their mode, so what it shows is always what the film is showing.
-export default function Player({ src, knownDuration, tracks, defaultTrackUrl, videoRef, downloading = false }: Props) {
+export default function Player({ src, knownDuration, tracks, defaultTrackUrl, videoRef, downloading = false, startAt, onProgress }: Props) {
   const { t } = useLanguage();
   const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement | null>(null);
@@ -57,6 +65,8 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
   const flashTimer = useRef<number>();
   const [help, setHelp] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [resumed, setResumed] = useState<number | null>(null);
+  const resumedTimer = useRef<number>();
   const [hover, setHover] = useState<{ at: number; x: number; width: number } | null>(null);
 
   // A film sent front to back as it downloads cannot be seeked: Chrome snaps
@@ -259,6 +269,64 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
   // Where the film is, or is about to be once a reopen lands.
   const now = () => resume.current?.at ?? video.current?.currentTime ?? time;
 
+  // ── Where the viewer is, for "Continue watching" ──
+  // The last known place, kept in a ref: on leaving, the page may already have
+  // released the <video> when this component's cleanup runs.
+  const place = useRef<{ position: number; duration: number } | null>(null);
+  const reportedAt = useRef(0);
+  const played = useRef(false);
+  const resumeDone = useRef(startAt === undefined);
+  const progressHandler = useRef(onProgress);
+  progressHandler.current = onProgress;
+
+  const report = (leaving = false) => {
+    const last = place.current;
+    // Nothing to save before the film has played, or before it went back to
+    // where it was (that would save 0:00 over the real place).
+    if (!last || !played.current || !resumeDone.current) return;
+    reportedAt.current = Date.now();
+    progressHandler.current?.(last.position, last.duration, leaving);
+  };
+
+  if (seekable) place.current = { position: Math.min(now(), duration), duration };
+
+  const reportSoon = () => {
+    if (Date.now() - reportedAt.current >= PROGRESS_EVERY_MS) report();
+  };
+
+  const reportLatest = useRef(report);
+  reportLatest.current = report;
+  useEffect(() => {
+    const leave = () => reportLatest.current(true);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave(); // left inside the app
+    };
+  }, []);
+
+  // Back to where the viewer stopped, once the film can be jumped in.
+  useEffect(() => {
+    if (resumeDone.current || !seekable || startAt === undefined) return;
+    resumeDone.current = true;
+    // Already playing from the start (the place came late): leave it be.
+    if (played.current && now() > 5) return;
+    seekTo(startAt);
+    setResumed(startAt);
+    window.clearTimeout(resumedTimer.current);
+    resumedTimer.current = window.setTimeout(() => setResumed(null), 8000);
+  });
+
+  useEffect(() => () => window.clearTimeout(resumedTimer.current), []);
+
+  const startOver = () => {
+    seekTo(0);
+    setResumed(null);
+    played.current = true;
+    place.current = { position: 0, duration };
+    report();
+  };
+
   const skip = (seconds: number) => {
     seekTo(now() + seconds);
     say(`${seconds > 0 ? "+" : "−"}${Math.abs(seconds)} s`);
@@ -369,9 +437,10 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
         playsInline
         data-testid="video-player"
         onClick={togglePlay}
-        onPlay={() => { setPlaying(true); wake(); }}
-        onPause={() => setPlaying(false)}
-        onTimeUpdate={(e) => { if (!resume.current) setTime(e.currentTarget.currentTime); }}
+        onPlay={() => { setPlaying(true); played.current = true; wake(); }}
+        onPause={() => { setPlaying(false); report(); }}
+        onSeeked={() => report()}
+        onTimeUpdate={(e) => { if (!resume.current) setTime(e.currentTarget.currentTime); reportSoon(); }}
         onDurationChange={(e) => setReported(e.currentTarget.duration)}
         onLoadedMetadata={(e) => resumeHere(e.currentTarget)}
         onEnded={(e) => reachedEnd(e.currentTarget)}
@@ -391,6 +460,13 @@ export default function Player({ src, knownDuration, tracks, defaultTrackUrl, vi
       </video>
 
       <SeekPreview src={src} at={hover?.at ?? null} x={hover?.x ?? 0} frameWidth={hover?.width ?? 0} downloading={downloading} />
+
+      {resumed !== null && (
+        <div className="player__resumed glass" role="status" data-testid="player-resumed">
+          <span>{t("watch.resumed-at").replace("{time}", clock(resumed))}</span>
+          <button type="button" onClick={startOver} data-testid="player-start-over">{t("watch.start-over")}</button>
+        </div>
+      )}
 
       {flash && (
         <div key={flash.id} className="player__flash glass" role="status" data-testid="player-flash">{flash.text}</div>

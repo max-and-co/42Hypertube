@@ -113,6 +113,33 @@
   }
 }
 
+/* "Resuming at 12:34", with a way back to the start. */
+.player__resumed {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border-radius: var(--r-pill);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.player__resumed button {
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--tint-strong);
+  color: var(--accent);
+  font-weight: 600;
+  transition: background-color 0.15s var(--ease);
+}
+
+.player__resumed button:hover {
+  background: rgba(242, 242, 243, 0.18);
+}
+
 /* The picture under the pointer, above the seek bar. */
 .player__preview {
   position: absolute;

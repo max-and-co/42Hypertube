@@ -67,14 +67,14 @@ def test_BONUS_3_a_finished_film_leaves_the_list(user):
     r = save(user, 590)
     assert r.json() == {"source": "archive", "id": FILM, "finished": True}
     assert continuing(user) == []
-    assert user.http.get(f"/api/movies/{FILM}/progress").status_code == 404
+    assert user.http.get(f"/api/movies/{FILM}/progress").json()["position"] is None
 
 
 def test_BONUS_3_progress_is_per_user_and_can_be_removed(user, other):
     known_film(user)
     save(user, 200)
     assert continuing(other) == []
-    assert other.http.get(f"/api/movies/{FILM}/progress").status_code == 404
+    assert other.http.get(f"/api/movies/{FILM}/progress").json() == {"id": FILM, "source": "archive", "position": None, "duration": None}
     # Another viewer removing it touches only their own (absent) entry.
     assert other.http.delete(f"/api/movies/{FILM}/progress").status_code == 204
     assert len(continuing(user)) == 1

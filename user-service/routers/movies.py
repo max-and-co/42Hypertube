@@ -949,7 +949,11 @@ async def get_watch_progress(
     user_id: int = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    """GET /api/movies/:id/progress | where the viewer stopped in this film (404: not started or finished)."""
+    """GET /api/movies/:id/progress | where the viewer stopped in this film.
+
+    Not started (or finished) is an answer, not an error: position is null. A
+    404 here would be logged in the console of every film page opened fresh.
+    """
     _check_external_id(external_id)
     row = (
         await db.execute(
@@ -961,7 +965,7 @@ async def get_watch_progress(
         )
     ).scalars().first()
     if row is None:
-        raise HTTPException(status_code=404, detail="No progress for this film")
+        return {"id": external_id, "source": source, "position": None, "duration": None}
     return _progress_item(row)
 
 
